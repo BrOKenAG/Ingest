@@ -36,6 +36,33 @@ final class EngineManager: ObservableObject {
         }
     }
 
+    // Used only for a missing engine when GitHub rate-limits release discovery.
+    private func fallback(_ kind: EngineKind) -> (tag: String, digest: String)? {
+        switch kind {
+        case .ytDlp:
+            return ("2026.12.12", "sha256:1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619")
+        case .xhs:
+            #if arch(arm64)
+            return ("2.9", "sha256:d3891168983d37c20fb9bbf75dd3bda499d3fff1ada02fc10ee8450d3af37b13")
+            #else
+            return ("2.9", "sha256:1e375cc23d1c154dd5792b8f738c12e4a8098f8e83b1df5357f11710ce528236")
+            #endif
+        case .douk:
+            #if arch(arm64)
+            return ("5.8", "sha256:e989a85dee260c606c5a048be0fb8d34dbbff38969cdf99c3bedd9764ec5a28c")
+            #else
+            return ("5.8", "sha256:6b48f99c013b9464506757241aa0ea1567d9dafd8bd4fd2a4beff376a0927616")
+            #endif
+        case .ffmpeg: return nil
+        }
+    }
+
+    private func rateLimited(_ response: URLResponse) -> Bool {
+        guard let http = response as? HTTPURLResponse else { return false }
+        return http.statusCode == 429 || (http.statusCode == 403 &&
+            http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0")
+    }
+
     private func directory(_ kind: EngineKind) -> URL {
         root.appendingPathComponent(kind.rawValue, isDirectory: true)
     }
@@ -95,23 +122,36 @@ final class EngineManager: ObservableObject {
             var request = URLRequest(url: api)
             request.setValue("HDGet", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await session.data(for: request)
-            try check(response)
-            let release = try JSONDecoder().decode(Release.self, from: data)
-            tag = release.tag_name
             let name = names[0]
-            let assetName = kind == .ytDlp ? "yt-dlp_macos" : "\(name)_V\(tag)_macOS_\(arch.uppercased()).zip"
-            guard let asset = release.assets.first(where: { $0.name == assetName }),
-                  asset.browser_download_url.absoluteString.hasPrefix("https://github.com/\(repo)/releases/download/"),
-                  let expected = asset.digest, expected.hasPrefix("sha256:") else {
-                throw EngineError("缺少发布包或 SHA-256 校验值 \(assetName)")
+            func filename(_ tag: String) -> String {
+                kind == .ytDlp ? "yt-dlp_macos" : "\(name)_V\(tag)_macOS_\(arch.uppercased()).zip"
             }
-            status = "正在下载 \(name)…"
+            let base = "https://github.com/\(repo)/releases/download/"
+            let asset: Release.Asset
+            if rateLimited(response), !fm.fileExists(atPath: directory(kind).path),
+               let pin = fallback(kind), let url = URL(string: base + pin.tag + "/" + filename(pin.tag)) {
+                tag = pin.tag
+                asset = Release.Asset(name: filename(tag), browser_download_url: url, digest: pin.digest)
+            } else {
+                try check(response)
+                let release = try JSONDecoder().decode(Release.self, from: data)
+                tag = release.tag_name
+                guard let match = release.assets.first(where: { $0.name == filename(tag) }) else {
+                    throw EngineError("缺少发布包 \(filename(tag))")
+                }
+                asset = match
+            }
+            guard asset.browser_download_url.absoluteString.hasPrefix(base),
+                  let expected = asset.digest, expected.hasPrefix("sha256:") else {
+                throw EngineError("发布地址或 SHA-256 校验值异常 \(asset.name)")
+            }
+            status = "正在下载 \(name) \(tag)…"
             let (file, download) = try await session.download(from: asset.browser_download_url)
             defer { if fm.fileExists(atPath: file.path) { try? fm.removeItem(at: file) } }
             try check(download)
             try await Self.verify(file, expected: expected)
             let binary = stage.appendingPathComponent(name)
-            if assetName.hasSuffix(".zip") {
+            if asset.name.hasSuffix(".zip") {
                 let result = try await runProcess(executable: URL(fileURLWithPath: "/usr/bin/unzip"),
                                                   arguments: ["-q", file.path, "-d", stage.path])
                 guard result.code == 0 else { throw EngineError("解压失败 \(name)") }
@@ -185,8 +225,7 @@ final class EngineManager: ObservableObject {
     }
 
     private func check(_ response: URLResponse) throws {
-        if let http = response as? HTTPURLResponse, http.statusCode == 403,
-           http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0" {
+        if rateLimited(response) {
             throw EngineError("GitHub 请求已达上限，请稍后重试")
         }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
