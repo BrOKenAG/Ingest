@@ -1,0 +1,17 @@
+.DS_Store
+DerivedData/
+build/
+.build/
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad
+*.xcarchive
+*.app
+*.dmg
+.env*
+*.p12
+*.key
+*.pem
+*.mobileprovision
+Engines/
+Volume/
