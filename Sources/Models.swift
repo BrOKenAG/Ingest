@@ -70,14 +70,12 @@ enum EngineKind: String, CaseIterable {
     case ytDlp
     case ffmpeg
     case xhs
-    case douk
 
     var label: String {
         switch self {
         case .ytDlp: return "yt-dlp"
         case .ffmpeg: return "FFmpeg / FFprobe"
         case .xhs: return "小红书引擎"
-        case .douk: return "抖音引擎"
         }
     }
 }

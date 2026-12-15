@@ -1,53 +1,230 @@
-import AppKit
+import Foundation
 
-@MainActor
+// MARK: - Douyin Parser Support Types
+
+enum MediaKind: String, Codable, Equatable {
+    case image
+    case video
+}
+
+struct MediaCandidate: Codable, Equatable {
+    let url: URL
+    let declaredWidth: Int
+    let declaredHeight: Int
+    let qualityRank: Int
+
+    init(url: URL, declaredWidth: Int = 0, declaredHeight: Int = 0, qualityRank: Int = 0) {
+        self.url = url
+        self.declaredWidth = declaredWidth
+        self.declaredHeight = declaredHeight
+        self.qualityRank = qualityRank
+    }
+}
+
+struct MediaItem: Codable, Identifiable, Equatable {
+    let id: String
+    let kind: MediaKind
+    var candidates: [MediaCandidate]
+    let declaredWidth: Int
+    let declaredHeight: Int
+    var coverCandidates: [MediaCandidate] = []
+}
+
+enum ShareLinkParser {
+    static let allowedShareHosts = ["douyin.com", "iesdouyin.com"]
+    static let allowedMediaHosts = [
+        "douyin.com", "iesdouyin.com", "douyinvod.com", "douyinpic.com",
+        "byteimg.com", "snssdk.com", "zjcdn.com", "bytecdn.cn",
+    ]
+    static let maxInputUTF8Bytes = 16 * 1024
+
+    static func hostMatches(_ host: String, domains: [String]) -> Bool {
+        let h = host.lowercased()
+        return domains.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    static func validatedShareURL(_ url: URL) -> URL? {
+        validatedURL(url, allowedHosts: allowedShareHosts)
+    }
+
+    static func validatedMediaURL(_ url: URL) -> URL? {
+        validatedURL(url, allowedHosts: allowedMediaHosts)
+    }
+
+    private static func validatedURL(_ url: URL, allowedHosts: [String]) -> URL? {
+        guard url.absoluteString.utf8.count <= maxInputUTF8Bytes,
+              var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        guard comps.user == nil, comps.password == nil else { return nil }
+        guard let host = comps.host?.lowercased(), !host.isEmpty else { return nil }
+        guard hostMatches(host, domains: allowedHosts) else { return nil }
+        switch comps.scheme?.lowercased() {
+        case "https":
+            guard comps.port == nil || comps.port == 443 else { return nil }
+        case "http":
+            guard comps.port == nil || comps.port == 80 || comps.port == 443 else { return nil }
+            comps.scheme = "https"
+        default: return nil
+        }
+        return comps.url
+    }
+}
+
+// MARK: - Native Douyin Downloader
+
 enum DouKService {
-    static func download(engine: URL, source: String, cookie: String, folder: URL) async throws {
-        let fm = FileManager.default
-        let base = engine.deletingLastPathComponent()
-        let version = try String(contentsOf: base.appendingPathComponent(".version"), encoding: .utf8)
-        let key = "DouKDisclaimer-" + version
-        if !UserDefaults.standard.bool(forKey: key) {
-            let alert = NSAlert()
-            alert.messageText = "请先阅读 DouK-Downloader 免责声明"
-            alert.informativeText = "仅下载获授权的内容。使用前需阅读并同意上游声明。"
-            alert.addButton(withTitle: "查看声明")
-            alert.addButton(withTitle: "取消")
-            alert.addButton(withTitle: "已阅读并同意")
-            let answer = alert.runModal()
-            if answer == .alertFirstButtonReturn,
-               let url = URL(string: "https://github.com/JoeanAmier/TikTokDownloader/blob/\(version)/src/custom/internal.py#L24-L45") {
-                NSWorkspace.shared.open(url)
-            }
-            guard answer == .alertThirdButtonReturn else { throw CancellationError() }
-            UserDefaults.standard.set(true, forKey: key)
+    static func download(source: String, cookie: String, folder: URL,
+                         onProgress: @escaping @Sendable (Double) -> Void) async throws {
+        guard let rawURL = URL(string: source),
+              let validSource = ShareLinkParser.validatedShareURL(rawURL) else {
+            throw EngineError("抖音链接无效")
         }
-        // DouK stores its settings and download history next to the executable.
-        let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let volume = work.appendingPathComponent("Volume")
-        try fm.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        defer {
-            do { try fm.removeItem(at: work) }
-            catch { NSLog("无法清理抖音临时配置 %@", error.localizedDescription) }
+
+        let finalURL = try await expandShortLink(validSource)
+        try Task.checkCancellation()
+
+        guard let workID = DouyinPageParser.workID(from: finalURL)
+                ?? DouyinPageParser.workID(from: validSource) else {
+            throw EngineError("无法从抖音链接识别作品 ID")
         }
-        try fm.createDirectory(at: volume, withIntermediateDirectories: false)
-        for item in try fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)
-            where item.lastPathComponent != "Volume" {
-            let target = work.appendingPathComponent(item.lastPathComponent)
-            if item.lastPathComponent == engine.lastPathComponent {
-                try fm.copyItem(at: item, to: target)
-            } else {
-                try fm.createSymbolicLink(at: target, withDestinationURL: item)
+        let pathLower = finalURL.path.lowercased()
+        let isNote = pathLower.contains("/note/") || pathLower.contains("/slides/")
+            || (finalURL.query?.contains("is_slides=1") ?? false)
+
+        let resolver = await MainActor.run { DouyinWebResolver() }
+        let capture: DouyinWebResolver.Capture
+        do {
+            capture = try await resolver.resolve(workID: workID, sourceURL: finalURL, isNote: isNote, cookie: cookie)
+        } catch let error as DouyinWebResolver.ResolveError {
+            switch error {
+            case .cancelled: throw CancellationError()
+            case .timeout: throw EngineError("抖音页面解析超时，请重试")
+            default: throw EngineError("抖音页面解析失败，请检查链接")
             }
         }
-        let config: [String: Any] = [
-            "root": folder.path, "folder_name": "HDGet", "cookie": cookie,
-            "run_command": "5 2 1", "original_quality": true, "tiktok_platform": false, "max_retry": 1
-        ]
-        try JSONSerialization.data(withJSONObject: config).write(to: volume.appendingPathComponent("settings.json"))
-        let result = try await runProcess(executable: work.appendingPathComponent(engine.lastPathComponent),
-                                          arguments: [], currentDirectory: work, input: "1\nYES\n\(source)\nQ\nQ\n")
-        if result.stdout.contains("请尝试更新 Cookie") { throw EngineError("抖音未返回作品详情，请更新 Cookie") }
-        guard result.code == 0, !result.stdout.contains("下载失败") else { throw EngineError("抖音下载失败") }
+        try Task.checkCancellation()
+
+        let parser = DouyinPageParser()
+        let note: DouyinPageParser.ParsedNote
+        do {
+            note = try parser.parse(html: capture.payload, finalURL: capture.finalURL, sourceURL: finalURL)
+        } catch {
+            throw EngineError("未在抖音页面解析到可下载媒体")
+        }
+
+        let outDir = folder.appendingPathComponent("HDGet", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let baseTitle = sanitizeFilename(note.title, fallback: "douyin-\(workID)")
+        let total = max(1, note.media.count)
+        for (index, item) in note.media.enumerated() {
+            try Task.checkCancellation()
+            let fileBase = total == 1 ? baseTitle : "\(baseTitle)-\(index + 1)"
+            try await downloadItem(item, baseName: fileBase, into: outDir) { itemProgress in
+                let overall = (Double(index) + itemProgress) / Double(total)
+                onProgress(min(1, max(0, overall)))
+            }
+        }
+        onProgress(1)
+    }
+
+    private static func expandShortLink(_ url: URL) async throws -> URL {
+        if DouyinPageParser.workID(from: url) != nil { return url }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue(DouyinWebResolver.mobileUserAgent, forHTTPHeaderField: "User-Agent")
+        let (_, response) = try await URLSession.shared.data(for: request)
+        if let finalURL = response.url, ShareLinkParser.validatedShareURL(finalURL) != nil {
+            return finalURL
+        }
+        return url
+    }
+
+    private static func downloadItem(_ item: MediaItem, baseName: String, into directory: URL,
+                                     onProgress: @escaping @Sendable (Double) -> Void) async throws {
+        var lastError: Error = EngineError("抖音媒体下载失败")
+        for candidate in item.candidates {
+            try Task.checkCancellation()
+            do {
+                var request = URLRequest(url: candidate.url)
+                request.timeoutInterval = 60
+                request.setValue(DouyinWebResolver.desktopUserAgent, forHTTPHeaderField: "User-Agent")
+                let (bytes, response) = try await URLSession.shared.bytes(for: request)
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                    continue
+                }
+                let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+                if contentType.contains("text/html") || contentType.contains("application/json") {
+                    continue
+                }
+                let ext = fileExtension(for: item.kind, contentType: contentType, url: candidate.url)
+                let destination = directory.appendingPathComponent(baseName).appendingPathExtension(ext)
+                let temp = directory.appendingPathComponent(".part-" + UUID().uuidString)
+                FileManager.default.createFile(atPath: temp.path, contents: nil)
+                let handle = try FileHandle(forWritingTo: temp)
+                let expected = http.expectedContentLength
+                var received: Int64 = 0
+                var buffer = Data()
+                buffer.reserveCapacity(65_536)
+                do {
+                    for try await byte in bytes {
+                        try Task.checkCancellation()
+                        buffer.append(byte)
+                        received += 1
+                        if buffer.count >= 65_536 {
+                            try handle.write(contentsOf: buffer)
+                            buffer.removeAll(keepingCapacity: true)
+                            if expected > 0 {
+                                onProgress(Double(received) / Double(expected))
+                            }
+                        }
+                    }
+                    if !buffer.isEmpty {
+                        try handle.write(contentsOf: buffer)
+                    }
+                    try handle.close()
+                } catch {
+                    try? handle.close()
+                    try? FileManager.default.removeItem(at: temp)
+                    throw error
+                }
+                guard received > 1024 else {
+                    try? FileManager.default.removeItem(at: temp)
+                    continue
+                }
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    try FileManager.default.removeItem(at: destination)
+                }
+                try FileManager.default.moveItem(at: temp, to: destination)
+                onProgress(1)
+                return
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private static func fileExtension(for kind: MediaKind, contentType: String, url: URL) -> String {
+        if kind == .video { return "mp4" }
+        if contentType.contains("webp") { return "webp" }
+        if contentType.contains("png") { return "png" }
+        if contentType.contains("heic") { return "heic" }
+        if contentType.contains("jpeg") || contentType.contains("jpg") { return "jpg" }
+        let ext = url.pathExtension.lowercased()
+        if ["jpg", "jpeg", "png", "webp", "heic", "avif", "gif"].contains(ext) { return ext }
+        return "jpg"
+    }
+
+    private static func sanitizeFilename(_ raw: String, fallback: String) -> String {
+        let cleaned = raw
+            .replacingOccurrences(of: "/", with: " ")
+            .replacingOccurrences(of: ":", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = String(cleaned.prefix(80)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return prefix.isEmpty ? fallback : prefix
     }
 }

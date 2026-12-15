@@ -32,7 +32,6 @@ final class EngineManager: ObservableObject {
         case .ytDlp: return ("yt-dlp/yt-dlp", ["yt-dlp"])
         case .ffmpeg: return ("@dfloresc/ffmpeg-macos-lgpl", ["bin/ffmpeg", "bin/ffprobe"])
         case .xhs: return ("JoeanAmier/XHS-Downloader", ["XHS-Downloader"])
-        case .douk: return ("JoeanAmier/TikTokDownloader", ["DouK-Downloader"])
         }
     }
 
@@ -46,12 +45,6 @@ final class EngineManager: ObservableObject {
             return ("2.9", "sha256:d3891168983d37c20fb9bbf75dd3bda499d3fff1ada02fc10ee8450d3af37b13")
             #else
             return ("2.9", "sha256:1e375cc23d1c154dd5792b8f738c12e4a8098f8e83b1df5357f11710ce528236")
-            #endif
-        case .douk:
-            #if arch(arm64)
-            return ("5.8", "sha256:e989a85dee260c606c5a048be0fb8d34dbbff38969cdf99c3bedd9764ec5a28c")
-            #else
-            return ("5.8", "sha256:6b48f99c013b9464506757241aa0ea1567d9dafd8bd4fd2a4beff376a0927616")
             #endif
         case .ffmpeg: return nil
         }
@@ -171,14 +164,12 @@ final class EngineManager: ObservableObject {
             case .ffmpeg: args = ["-version"]
             case .ytDlp: args = ["--ignore-config", "--version"]
             case .xhs: args = ["--help"]
-            case .douk: args = []
             }
-            let result = try await runProcess(executable: binary, arguments: args, currentDirectory: stage,
-                                              input: kind == .douk ? "1\nNO\n" : nil)
+            let result = try await runProcess(executable: binary, arguments: args, currentDirectory: stage)
             guard result.code == 0, !result.stdout.isEmpty,
                   !result.stdout.contains("--enable-nonfree") else { throw EngineError("\(name) 启动检查失败") }
         }
-        if kind == .douk || kind == .xhs {
+        if kind == .xhs {
             // Keep existing user settings and history, never the smoke test's state.
             if fm.fileExists(atPath: volume.path) { try fm.removeItem(at: volume) }
             let previous = directory(kind).appendingPathComponent("Volume")

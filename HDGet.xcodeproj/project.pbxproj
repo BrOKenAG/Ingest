@@ -17,6 +17,8 @@
 		1C000000000000000000000009 /* EngineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000009 /* EngineManager.swift */; };
 		1C000000000000000000000010 /* DouKService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000010 /* DouKService.swift */; };
 		1C000000000000000000000011 /* DownloadCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000011 /* DownloadCoordinator.swift */; };
+		1C000000000000000000000012 /* DouyinPageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000012 /* DouyinPageParser.swift */; };
+		1C000000000000000000000013 /* DouyinWebResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000013 /* DouyinWebResolver.swift */; };
 		1C000000000000000000000022 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000022 /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
@@ -31,8 +33,10 @@
 		1B000000000000000000000009 /* EngineManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineManager.swift; sourceTree = "<group>"; };
 		1B000000000000000000000010 /* DouKService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouKService.swift; sourceTree = "<group>"; };
 		1B000000000000000000000011 /* DownloadCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadCoordinator.swift; sourceTree = "<group>"; };
+		1B000000000000000000000012 /* DouyinPageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinPageParser.swift; sourceTree = "<group>"; };
+		1B000000000000000000000013 /* DouyinWebResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinWebResolver.swift; sourceTree = "<group>"; };
 		1B000000000000000000000020 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		1B000000000000000000000021 /* HDGet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HDGet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1B000000000000000000000021 /* Ingest.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ingest.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1B000000000000000000000022 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -52,7 +56,7 @@
 			children = (
 				1A000000000000000000000005 /* Sources */,
 				1A000000000000000000000006 /* Resources */,
-				1B000000000000000000000021 /* HDGet.app */,
+				1B000000000000000000000021 /* Ingest.app */,
 			);
 			sourceTree = "<group>";
 		};
@@ -69,6 +73,8 @@
 				1B000000000000000000000009 /* EngineManager.swift */,
 				1B000000000000000000000010 /* DouKService.swift */,
 				1B000000000000000000000011 /* DownloadCoordinator.swift */,
+				1B000000000000000000000012 /* DouyinPageParser.swift */,
+				1B000000000000000000000013 /* DouyinWebResolver.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -98,8 +104,8 @@
 			dependencies = (
 			);
 			name = HDGet;
-			productName = HDGet;
-			productReference = 1B000000000000000000000021 /* HDGet.app */;
+			productName = Ingest;
+			productReference = 1B000000000000000000000021 /* Ingest.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -161,6 +167,8 @@
 				1C000000000000000000000009 /* EngineManager.swift in Sources */,
 				1C000000000000000000000010 /* DouKService.swift in Sources */,
 				1C000000000000000000000011 /* DownloadCoordinator.swift in Sources */,
+				1C000000000000000000000012 /* DouyinPageParser.swift in Sources */,
+				1C000000000000000000000013 /* DouyinWebResolver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,7 +222,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = HDGet;
+				INFOPLIST_KEY_CFBundleDisplayName = Ingest;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -223,7 +231,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.rickyo.HDGet;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Ingest;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -239,7 +247,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = HDGet;
+				INFOPLIST_KEY_CFBundleDisplayName = Ingest;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -248,7 +256,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.rickyo.HDGet;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_NAME = Ingest;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;

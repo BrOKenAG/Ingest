@@ -6,7 +6,7 @@ work=$(mktemp -d)
 export CFFIXED_USER_HOME="$work"
 mkdir "$work/output" "$work/web"
 ln -s "$engines" "$work/Engines"
-swiftc -module-cache-path "$work/modules" Sources/{Models,AppSettings,LinkParser,ProcessUtil,EngineManager,DouKService,DownloadCoordinator}.swift Tests/DownloadCheck.swift -o "$work/check"
+swiftc -module-cache-path "$work/modules" Sources/{Models,AppSettings,LinkParser,ProcessUtil,EngineManager,DouyinPageParser,DouyinWebResolver,DouKService,DownloadCoordinator}.swift Tests/DownloadCheck.swift -o "$work/check"
 ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24 -f lavfi -i sine \
   -t 4 -map 0:v -map 0:v -map 1:a -c:v libx264 -pix_fmt yuv420p -filter:v:0 scale=320:180 \
   -b:v:0 200k -b:v:1 2M -c:a aac -f dash -seg_duration 8 "$work/web/check.mpd"
