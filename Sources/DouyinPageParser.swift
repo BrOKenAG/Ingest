@@ -28,12 +28,12 @@ struct DouyinPageParser {
     private enum VideoTier: Int {
         case playAPI = 0
         case other = 1
-        case directHEVC = 2
-        case direct = 3
+        case direct = 2
     }
 
-    /// 层与层之间留出的量级，保证低层永远排在高层之后
-    private static let tierScale = 1_000_000_000
+    /// 层与层之间留出的量级，保证直链永远排在中转地址之前，且同层内严格按分辨率优先、码率次之排序
+    private static let tierScale = 1_000_000_000_000_000
+    private static let pixelScale = 10_000_000
 
     /// 图文图片的两个层级：带 CDN 签名（页面已实际加载过）的候选优先，
     /// 结构化 JSON 里的候选作为兜底。层间同样留出量级差。
@@ -388,16 +388,15 @@ struct DouyinPageParser {
     }
 
     private func videoCandidate(url: URL, width: Int, height: Int, bitrate: Int, hevc: Bool) -> MediaCandidate {
-        let limit = Self.tierScale - 1
-        let pixels = max(0, width * height)
-        let score = min(max(pixels, min(bitrate, limit)), limit)
-        let rank = tier(for: url, hevc: hevc).rawValue * Self.tierScale + score
+        let pixels = min(max(0, width * height), 99_999_999)
+        let bitrateScore = min(max(0, bitrate / 10), Self.pixelScale - 1)
+        let rank = tier(for: url).rawValue * Self.tierScale + pixels * Self.pixelScale + bitrateScore
         return MediaCandidate(url: url, declaredWidth: width, declaredHeight: height, qualityRank: rank)
     }
 
-    private func tier(for url: URL, hevc: Bool) -> VideoTier {
+    private func tier(for url: URL) -> VideoTier {
         if isPlayAPI(url) { return .playAPI }
-        if isDirectCDNHost(url) { return hevc ? .directHEVC : .direct }
+        if isDirectCDNHost(url) { return .direct }
         return .other
     }
 

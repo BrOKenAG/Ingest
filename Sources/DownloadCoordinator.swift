@@ -128,22 +128,12 @@ final class DownloadCoordinator: ObservableObject {
                 }
             }
         case .xiaohongshu:
-            let engine = try await engines.ensure(.xhs)
-            let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try fm.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            defer {
-                do { try fm.removeItem(at: work) }
-                catch { NSLog("清理小红书临时配置失败 %@", error.localizedDescription) }
-            }
-            let config = work.appendingPathComponent("settings.json")
-            try JSONSerialization.data(withJSONObject: ["cookie": settings.xhsCookie]).write(to: config)
-            let result = try await runProcess(executable: engine, arguments: [
-                "--url", job.source, "--settings", config.path, "--work_path", stage.path,
-                "--folder_name", "HDGet", "--image_format", "AUTO", "--video_preference", "resolution",
-                "--language", "zh_CN", "--download_record", "false", "--max_retry", "1"
-            ], currentDirectory: work)
-            guard result.code == 0, !result.stdout.contains("下载失败") else {
-                throw EngineError("小红书下载失败，请检查链接和 Cookie")
+            try await XHSService.download(source: job.source, cookie: settings.xhsCookie, folder: stage) { value in
+                Task { @MainActor [weak self] in
+                    guard let self, let index = tasks.firstIndex(where: { $0.id == job.id }),
+                          case .running = tasks[index].state else { return }
+                    tasks[index].state = .running(min(1, max(0, value)))
+                }
             }
         default:
             try await downloadVideo(job, ffmpeg: ffmpeg, stage: stage)
@@ -177,16 +167,10 @@ final class DownloadCoordinator: ObservableObject {
 
     private func downloadVideo(_ job: DownloadTask, ffmpeg: URL, stage: URL) async throws {
         let engine = try await engines.ensure(.ytDlp)
-        let limit: String
-        switch job.quality {
-        case .highest: limit = ""
-        case .fullHD: limit = "[height<=1080]"
-        case .hd: limit = "[height<=720]"
-        }
         var args = [
             "--ignore-config", "--no-cache-dir", "--no-playlist", "--newline", "--abort-on-unavailable-fragments",
             "--ffmpeg-location", ffmpeg.path, "--socket-timeout", "20", "--retries", "2",
-            "-f", "bv*\(limit)+ba/b\(limit)", "-S", "res,fps,hdr",
+            "-f", "bv*+ba/b", "-S", "res,fps,hdr,vbr,br,size",
             "-o", stage.appendingPathComponent("%(title).140B [%(id)s].%(ext)s").path
         ]
         var cookieFile: URL?

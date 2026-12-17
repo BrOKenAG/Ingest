@@ -31,7 +31,6 @@ final class EngineManager: ObservableObject {
         switch kind {
         case .ytDlp: return ("yt-dlp/yt-dlp", ["yt-dlp"])
         case .ffmpeg: return ("@dfloresc/ffmpeg-macos-lgpl", ["bin/ffmpeg", "bin/ffprobe"])
-        case .xhs: return ("JoeanAmier/XHS-Downloader", ["XHS-Downloader"])
         }
     }
 
@@ -40,12 +39,6 @@ final class EngineManager: ObservableObject {
         switch kind {
         case .ytDlp:
             return ("2026.12.12", "sha256:1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619")
-        case .xhs:
-            #if arch(arm64)
-            return ("2.9", "sha256:d3891168983d37c20fb9bbf75dd3bda499d3fff1ada02fc10ee8450d3af37b13")
-            #else
-            return ("2.9", "sha256:1e375cc23d1c154dd5792b8f738c12e4a8098f8e83b1df5357f11710ce528236")
-            #endif
         case .ffmpeg: return nil
         }
     }
@@ -116,9 +109,7 @@ final class EngineManager: ObservableObject {
             request.setValue("HDGet", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await session.data(for: request)
             let name = names[0]
-            func filename(_ tag: String) -> String {
-                kind == .ytDlp ? "yt-dlp_macos" : "\(name)_V\(tag)_macOS_\(arch.uppercased()).zip"
-            }
+            func filename(_ tag: String) -> String { "yt-dlp_macos" }
             let base = "https://github.com/\(repo)/releases/download/"
             let asset: Release.Asset
             if rateLimited(response), !fm.fileExists(atPath: directory(kind).path),
@@ -152,7 +143,6 @@ final class EngineManager: ObservableObject {
                 try fm.moveItem(at: file, to: binary)
             }
         }
-        let volume = stage.appendingPathComponent("Volume")
         for name in names {
             let binary = stage.appendingPathComponent(name)
             guard try binary.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
@@ -163,17 +153,10 @@ final class EngineManager: ObservableObject {
             switch kind {
             case .ffmpeg: args = ["-version"]
             case .ytDlp: args = ["--ignore-config", "--version"]
-            case .xhs: args = ["--help"]
             }
             let result = try await runProcess(executable: binary, arguments: args, currentDirectory: stage)
             guard result.code == 0, !result.stdout.isEmpty,
                   !result.stdout.contains("--enable-nonfree") else { throw EngineError("\(name) 启动检查失败") }
-        }
-        if kind == .xhs {
-            // Keep existing user settings and history, never the smoke test's state.
-            if fm.fileExists(atPath: volume.path) { try fm.removeItem(at: volume) }
-            let previous = directory(kind).appendingPathComponent("Volume")
-            if fm.fileExists(atPath: previous.path) { try fm.copyItem(at: previous, to: volume) }
         }
         try tag.write(to: stage.appendingPathComponent(".version"), atomically: true, encoding: .utf8)
         try Task.checkCancellation()

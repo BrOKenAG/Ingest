@@ -34,21 +34,6 @@ struct ContentView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            Menu {
-                Picker("画质", selection: $settings.quality) {
-                    ForEach(Quality.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } label: {
-                Text(settings.quality.label).chip()
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("画质")
-
             Button {
                 try? FileManager.default.createDirectory(at: settings.downloadDirectory, withIntermediateDirectories: true)
                 NSWorkspace.shared.open(settings.downloadDirectory)
@@ -177,7 +162,7 @@ struct ContentView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(coordinator.tasks) { task in
-                        TaskRow(task: task, quality: settings.quality)
+                        TaskRow(task: task, quality: .highest)
                         Rule(opacity: 0.1)
                     }
                 }
@@ -188,7 +173,7 @@ struct ContentView: View {
 
     private func submit() {
         guard canSubmit else { return }
-        coordinator.enqueue(text: input, quality: settings.quality)
+        coordinator.enqueue(text: input, quality: .highest)
         input = ""
         inputFocused = true
     }

@@ -31,10 +31,14 @@ struct MediaItem: Codable, Identifiable, Equatable {
 }
 
 enum ShareLinkParser {
-    static let allowedShareHosts = ["douyin.com", "iesdouyin.com"]
+    static let allowedShareHosts = [
+        "douyin.com", "iesdouyin.com",
+        "xiaohongshu.com", "xhslink.com", "xhslink.cn", "rednote.com",
+    ]
     static let allowedMediaHosts = [
         "douyin.com", "iesdouyin.com", "douyinvod.com", "douyinpic.com",
         "byteimg.com", "snssdk.com", "zjcdn.com", "bytecdn.cn",
+        "xiaohongshu.com", "xhscdn.com",
     ]
     static let maxInputUTF8Bytes = 16 * 1024
 
@@ -62,9 +66,11 @@ enum ShareLinkParser {
             guard comps.port == nil || comps.port == 443 else { return nil }
         case "http":
             guard comps.port == nil || comps.port == 80 || comps.port == 443 else { return nil }
-            comps.scheme = "https"
         default: return nil
         }
+        comps.scheme = "https"
+        comps.host = host
+        comps.port = nil
         return comps.url
     }
 }

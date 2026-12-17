@@ -18,7 +18,7 @@ enum LinkParser {
         guard let host = URL(string: urlString)?.host?.lowercased() else { return .generic }
         func matches(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
         if matches("douyin.com") || matches("iesdouyin.com") { return .douyin }
-        if matches("xiaohongshu.com") || matches("xhslink.com") || matches("rednote.com") { return .xiaohongshu }
+        if matches("xiaohongshu.com") || matches("xhslink.com") || matches("xhslink.cn") || matches("rednote.com") { return .xiaohongshu }
         if matches("youtube.com") || matches("youtu.be") { return .youtube }
         if matches("bilibili.com") || matches("b23.tv") { return .bilibili }
         if host.contains("instagram") { return .instagram }

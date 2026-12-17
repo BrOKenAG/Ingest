@@ -69,13 +69,11 @@ struct DownloadTask: Identifiable, Equatable {
 enum EngineKind: String, CaseIterable {
     case ytDlp
     case ffmpeg
-    case xhs
 
     var label: String {
         switch self {
         case .ytDlp: return "yt-dlp"
         case .ffmpeg: return "FFmpeg / FFprobe"
-        case .xhs: return "小红书引擎"
         }
     }
 }

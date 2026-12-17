@@ -117,23 +117,9 @@ private struct MenuBarPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Menu {
-                    Picker("画质", selection: $settings.quality) {
-                        ForEach(Quality.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    Text(settings.quality.label)
-                        .font(.system(size: 11))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.45)))
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                Text("最高画质")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
 
                 Spacer()
 
@@ -175,7 +161,7 @@ private struct MenuBarPopover: View {
 
             Button {
                 guard canEnqueue else { return }
-                coordinator.enqueue(text: newLinks.joined(separator: "\n"), quality: settings.quality)
+                coordinator.enqueue(text: newLinks.joined(separator: "\n"), quality: .highest)
             } label: {
                 Text(actionTitle)
                     .font(.system(size: 13, weight: .medium))

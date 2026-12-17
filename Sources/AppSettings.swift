@@ -71,7 +71,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    static func filterCookieFile(_ content: String, domains: [String], asHeader: Bool = false) -> String {
+    nonisolated static func filterCookieFile(_ content: String, domains: [String], asHeader: Bool = false) -> String {
         let lines = content.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let netscape = lines.filter { line in
             guard !line.isEmpty, (!line.hasPrefix("#") || line.hasPrefix("#HttpOnly_")) else { return false }

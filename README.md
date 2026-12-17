@@ -10,8 +10,6 @@ macOS 13 及以上的 SwiftUI 下载工具。用 Xcode 26 打开 HDGet.xcodeproj
 | --- | --- |
 | yt-dlp | [macOS 可执行包](https://github.com/yt-dlp/yt-dlp#licensing) 包含 GPLv3+ 组件，源项目的 Unlicense 不适用于整个打包程序 |
 | FFmpeg、FFprobe | [dfloresc 的 macOS LGPL 构建](https://github.com/dfloresc/ffmpeg-macos-builds)，从 npm 获取架构对应的二进制、共享库和 LICENSES，使用 LGPL-2.1-or-later 变体 |
-| 小红书 | [XHS-Downloader](https://github.com/JoeanAmier/XHS-Downloader)，GPL-3.0 |
-| 抖音 | [DouK-Downloader](https://github.com/JoeanAmier/TikTokDownloader)，GPL-3.0，使用前阅读上游声明 |
 | YouTube 脚本运行时 | 使用已安装在 Homebrew 默认位置的 [Deno](https://github.com/denoland/deno)，由用户独立安装，MIT |
 
 HDGet 通过命令行调用以上程序。App 不内置、镜像或再分发引擎。发布前需按届时的实际版本、使用方式及发行地区重新核实许可、媒体授权和平台条款。如改变分发方式，先核实各组件版权声明、许可证文本、对应源代码提供义务及 [FFmpeg 许可要求](https://ffmpeg.org/legal.html)。

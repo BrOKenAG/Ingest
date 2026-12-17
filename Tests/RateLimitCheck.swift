@@ -13,8 +13,8 @@ private final class RateLimit: URLProtocol {
             client?.urlProtocol(self, didLoad: Data("{}".utf8))
             client?.urlProtocolDidFinishLoading(self)
         } else {
-            precondition(url.absoluteString.hasPrefix("https://github.com/JoeanAmier/XHS-Downloader/releases/download/"))
-            precondition(url.pathExtension == "zip")
+            precondition(url.absoluteString.hasPrefix("https://github.com/yt-dlp/yt-dlp/releases/download/"))
+            precondition(url.lastPathComponent == "yt-dlp_macos")
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         }
     }
@@ -28,16 +28,16 @@ private final class RateLimit: URLProtocol {
         config.protocolClasses = [RateLimit.self]
         let manager = EngineManager(root: root, session: URLSession(configuration: config))
         do {
-            _ = try await manager.ensure(.xhs)
+            _ = try await manager.ensure(.ytDlp)
             fatalError("不应在未下载时安装成功")
         } catch URLError.notConnectedToInternet {}
         precondition(manager.versions.isEmpty)
-        let existing = root.appendingPathComponent("xhs")
+        let existing = root.appendingPathComponent("ytDlp")
         try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: false)
         let marker = existing.appendingPathComponent(".version")
         try Data("existing".utf8).write(to: marker)
         do {
-            try await manager.update(.xhs)
+            try await manager.update(.ytDlp)
             fatalError("限流不可触发已安装引擎降级")
         } catch let error as EngineError {
             precondition(error.localizedDescription.contains("GitHub"))
