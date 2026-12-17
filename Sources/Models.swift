@@ -7,6 +7,15 @@ enum Platform: String, Identifiable, CaseIterable {
     case bilibili
     case instagram
     case pinterest
+    case vimeo
+    case tiktok
+    case twitter
+    case twitch
+    case facebook
+    case dailymotion
+    case weibo
+    case xigua
+    case wikimedia
     case generic
 
     var id: String { rawValue }
@@ -19,7 +28,53 @@ enum Platform: String, Identifiable, CaseIterable {
         case .bilibili: return "B站"
         case .instagram: return "Instagram"
         case .pinterest: return "Pinterest"
+        case .vimeo: return "Vimeo"
+        case .tiktok: return "TikTok"
+        case .twitter: return "X / Twitter"
+        case .twitch: return "Twitch"
+        case .facebook: return "Facebook"
+        case .dailymotion: return "Dailymotion"
+        case .weibo: return "微博"
+        case .xigua: return "西瓜视频"
+        case .wikimedia: return "维基共享资源"
         case .generic: return "网页"
+        }
+    }
+
+    // 仅首个域名用于没有域名信息的 Cookie 请求头。
+    var cookieDomains: [String] {
+        switch self {
+        case .douyin: return ["douyin.com", "iesdouyin.com"]
+        case .xiaohongshu: return ["xiaohongshu.com", "xhscdn.com"]
+        case .youtube: return ["youtube.com", "google.com", "googlevideo.com"]
+        case .bilibili: return ["bilibili.com", "bilivideo.com"]
+        case .instagram: return ["instagram.com"]
+        case .pinterest: return ["pinterest.com"]
+        case .vimeo: return ["vimeo.com"]
+        case .tiktok: return ["tiktok.com"]
+        case .twitter: return ["x.com", "twitter.com"]
+        case .twitch: return ["twitch.tv"]
+        case .facebook: return ["facebook.com"]
+        case .dailymotion: return ["dailymotion.com"]
+        case .weibo: return ["weibo.com", "weibo.cn"]
+        case .xigua: return ["ixigua.com"]
+        case .wikimedia: return ["commons.wikimedia.org"]
+        case .generic: return []
+        }
+    }
+
+    // 分享短链用于识别站点，不参与 Cookie 导入。
+    var linkDomains: [String] {
+        switch self {
+        case .xiaohongshu: return ["xiaohongshu.com", "xhslink.com", "xhslink.cn", "rednote.com"]
+        case .youtube: return ["youtube.com", "youtu.be", "youtube-nocookie.com"]
+        case .bilibili: return ["bilibili.com", "b23.tv", "bili2233.cn"]
+        case .instagram: return cookieDomains + ["instagr.am"]
+        case .pinterest: return cookieDomains + ["pin.it"]
+        case .twitter: return cookieDomains + ["t.co"]
+        case .facebook: return cookieDomains + ["fb.watch", "fb.com"]
+        case .dailymotion: return cookieDomains + ["dai.ly"]
+        default: return cookieDomains
         }
     }
 }

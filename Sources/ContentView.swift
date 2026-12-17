@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var coordinator: DownloadCoordinator
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var updater: AppUpdater
     @EnvironmentObject private var engines: EngineManager
     @State private var input = ""
     @FocusState private var inputFocused: Bool
@@ -57,6 +58,8 @@ struct ContentView: View {
 
             Menu {
                 SettingsMenuItem()
+                Button("检查更新…") { updater.check(coordinator, engines: engines) }
+                    .disabled(updater.busy)
                 Divider()
                 Button("在访达中打开下载位置") {
                     try? FileManager.default.createDirectory(at: settings.downloadDirectory, withIntermediateDirectories: true)
@@ -92,7 +95,7 @@ struct ContentView: View {
         }
         let done = tasks.filter { $0.state == .done }.count
         let fraction = coordinator.progressFraction
-        let label = coordinator.busy ? "下载中" : "已完成"
+        let label = coordinator.queueStatus
         return ("\(Int((fraction * 100).rounded()))%", "↓ \(done) / \(tasks.count)", label, fraction)
     }
 
@@ -102,6 +105,7 @@ struct ContentView: View {
            let task = coordinator.tasks.first(where: { if case .running = $0.state { return true }; return false }) {
             return "正在下载 \(task.title)"
         }
+        if updater.busy { return updater.status }
         return coordinator.lastMessage.isEmpty ? nil : coordinator.lastMessage
     }
 
@@ -125,6 +129,8 @@ struct ContentView: View {
                     Text(chip).monospacedDigit().chip(size: 13)
                 }
                 Text(status.label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
             }
@@ -139,7 +145,7 @@ struct ContentView: View {
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("粘贴链接或分享文案", text: $input, axis: .vertical)
+            TextField("粘贴链接、BV 号或分享文案", text: $input, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .lineLimit(1...4)

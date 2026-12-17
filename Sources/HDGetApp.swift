@@ -5,6 +5,7 @@ import SwiftUI
 struct HDGetApp: App {
     @StateObject private var coordinator = DownloadCoordinator(engines: .shared, settings: .shared)
     @StateObject private var settings = AppSettings.shared
+    @StateObject private var updater = AppUpdater()
     @StateObject private var engines = EngineManager.shared
 
     var body: some Scene {
@@ -13,6 +14,9 @@ struct HDGetApp: App {
                 .environmentObject(coordinator)
                 .environmentObject(settings)
                 .environmentObject(engines)
+                .environmentObject(updater)
+                .disabled(updater.restarting)
+                .onAppear { updater.check(coordinator, engines: engines, automatic: true) }
                 .frame(minWidth: 520, idealWidth: 620, maxWidth: 900)
         }
         .defaultSize(width: 620, height: 400)
@@ -20,6 +24,10 @@ struct HDGetApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .newItem) { }
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") { updater.check(coordinator, engines: engines) }
+                    .disabled(updater.busy)
+            }
         }
 
         Settings {
@@ -27,6 +35,8 @@ struct HDGetApp: App {
                 .environmentObject(coordinator)
                 .environmentObject(settings)
                 .environmentObject(engines)
+                .environmentObject(updater)
+                .disabled(updater.restarting)
         }
 
         MenuBarExtra {
@@ -34,6 +44,8 @@ struct HDGetApp: App {
                 .environmentObject(coordinator)
                 .environmentObject(settings)
                 .environmentObject(engines)
+                .environmentObject(updater)
+                .disabled(updater.restarting)
         } label: {
             MenuBarLabel()
                 .environmentObject(coordinator)
@@ -94,7 +106,6 @@ private struct MenuBarPopover: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var engines: EngineManager
     @Environment(\.openWindow) private var openWindow
-    @State private var clipboardText = ""
     @State private var links: [String] = []
 
     private var newLinks: [String] {
@@ -180,7 +191,9 @@ private struct MenuBarPopover: View {
                 Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
                 let done = coordinator.tasks.filter { $0.state == .done }.count
                 HStack {
-                    Text(coordinator.busy ? "下载中" : "已完成")
+                    Text(coordinator.queueStatus)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .foregroundStyle(.secondary)
                     Spacer()
                     Text("\(done) / \(coordinator.tasks.count) · \(Int((coordinator.progressFraction * 100).rounded()))%")
@@ -197,7 +210,6 @@ private struct MenuBarPopover: View {
 
     private func refreshClipboard() {
         let text = NSPasteboard.general.string(forType: .string) ?? ""
-        clipboardText = text
         links = LinkParser.extractURLs(from: text)
     }
 

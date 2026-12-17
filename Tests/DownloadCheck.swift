@@ -8,9 +8,11 @@ struct DownloadCheck {
         let root = URL(fileURLWithPath: arguments[1], isDirectory: true)
         let output = root.appendingPathComponent("output")
         let manager = EngineManager(root: root.appendingPathComponent("Engines"))
-        let settings = AppSettings.shared
+        let defaults = UserDefaults(suiteName: "dev.rickyo.HDGet.tests." + UUID().uuidString)!
+        defaults.register(defaults: ["downloadDirectory": output.path])
+        let settings = AppSettings(defaults: defaults, supportDirectory: root)
         precondition(settings.downloadDirectory.path == output.path)
-        precondition(settings.douyinCookie.isEmpty && settings.xhsCookie.isEmpty)
+        precondition(Platform.allCases.allSatisfy { settings.cookie(for: $0).isEmpty })
         let queue = DownloadCoordinator(engines: manager, settings: settings)
         let source = arguments[2]
         precondition(LinkParser.extractURLs(from: "[\(source)](\(source))") == [source])

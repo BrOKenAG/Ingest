@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case general = "通用"
+        case sites = "网站"
         case engines = "引擎"
         var id: String { rawValue }
     }
@@ -17,6 +18,7 @@ struct SettingsView: View {
             Group {
                 switch tab {
                 case .general: GeneralSettings()
+                case .sites: SiteSettings()
                 case .engines: EngineSettings()
                 }
             }
@@ -59,6 +61,9 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var coordinator: DownloadCoordinator
+    @EnvironmentObject private var engines: EngineManager
+    @EnvironmentObject private var updater: AppUpdater
+    @AppStorage("checkUpdatesAtLaunch") private var autoCheck = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -97,19 +102,48 @@ private struct GeneralSettings: View {
 
             SettingsRule(opacity: 0.14)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Cookie")
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Ingest \(updater.version) (\(updater.build))")
+                        .font(.system(size: 13))
+                    Spacer()
+                    if updater.busy { ProgressView().controlSize(.small) }
+                    Button("检查更新…") { updater.check(coordinator, engines: engines) }
+                        .buttonStyle(OutlineActionButtonStyle(height: 26))
+                        .disabled(updater.busy)
+                }
+                Toggle("启动时检查更新", isOn: $autoCheck)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 6)
-                CookieRow(label: "抖音", text: $settings.douyinCookie, domains: ["douyin.com", "iesdouyin.com"], asHeader: true)
-                SettingsRule(opacity: 0.1)
-                CookieRow(label: "小红书", text: $settings.xhsCookie, domains: ["xiaohongshu.com", "xhscdn.com"], asHeader: true)
-                SettingsRule(opacity: 0.1)
-                CookieRow(label: "B站", text: $settings.bilibiliCookie, domains: ["bilibili.com", "bilivideo.com"])
-                SettingsRule(opacity: 0.1)
-                CookieRow(label: "YouTube", text: $settings.youtubeCookie, domains: ["youtube.com", "google.com", "googlevideo.com"])
-                SettingsRule(opacity: 0.1)
+                if !updater.status.isEmpty {
+                    Text(updater.status)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+private struct SiteSettings: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("网站 Cookie")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Platform.allCases.filter { !$0.cookieDomains.isEmpty }) { platform in
+                        CookieRow(platform: platform)
+                        SettingsRule(opacity: 0.1)
+                    }
+                }
+                .padding(.trailing, 10)
+            }
+            .frame(height: 280)
+            if let error = settings.cookieError {
+                Text(error).font(.system(size: 12)).foregroundStyle(.red)
             }
         }
     }
@@ -117,18 +151,13 @@ private struct GeneralSettings: View {
 
 private struct CookieRow: View {
     @EnvironmentObject private var settings: AppSettings
-    let label: String
-    @Binding var text: String
-    let domains: [String]
-    var asHeader = false
+    let platform: Platform
 
-    private var isConfigured: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    private var isConfigured: Bool { !settings.cookie(for: platform).isEmpty }
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(label)
+            Text(platform.label)
                 .font(.system(size: 13))
             Spacer()
             if isConfigured {
@@ -144,15 +173,11 @@ private struct CookieRow: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
-            Button("导入…") {
-                settings.importCookieFile(domains: domains, asHeader: asHeader) { value in
-                    text = value
-                }
-            }
-            .buttonStyle(OutlineActionButtonStyle(height: 26))
+            Button("导入…") { settings.importCookieFile(for: platform) }
+                .buttonStyle(OutlineActionButtonStyle(height: 26))
             if isConfigured {
                 Button {
-                    text = ""
+                    settings.setCookie("", for: platform)
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 11))

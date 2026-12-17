@@ -1,5 +1,12 @@
 # 变更记录
 
+## 未发布
+
+- 修复 FFprobe 返回杜比音轨或画面旋转等附加信息时，将完整视频误判为缺少音视频流的问题。
+- 新版安装包改用 DMG，提供应用内检查更新、可选启动检查、下载校验和确认重启安装。启动请求失败时还原原应用。
+- B 站支持直接粘贴 BV 号并保留分 P。YouTube 支持短链、Shorts 和嵌入页去重。分轨下载显示标题、分辨率、速度及合并进度，画质受限时保留通过校验的媒体并提示。
+- 新增微博、西瓜视频、TikTok、X / Twitter、Twitch、Facebook、Vimeo、Dailymotion 和维基共享资源识别。网站 Cookie 按域名导入，保留现有配置。
+
 ## v1.0.1 (2026-12-15)
 
 - 移植小红书原生原片解析（`XHSPageParser` / `XHSService`）：支持从静态页面初始状态提取无水印原片直链（优先 `originVideoKey`，次选最高分辨率/码率流）与原图（`ci.xiaohongshu.com`），支持 `xhslink.cn` 短链与可选 Cookie，移除第三方小红书引擎依赖。

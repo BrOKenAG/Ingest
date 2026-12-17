@@ -10,11 +10,23 @@ private func readOutput(_ pipe: Pipe, onLine: ((String) -> Void)?) async -> Stri
     await withCheckedContinuation { continuation in
         DispatchQueue.global().async {
             var output = Data()
+            var lineStart = 0
             while true {
                 let chunk = pipe.fileHandleForReading.availableData
                 if chunk.isEmpty { break }
+                let offset = output.endIndex
                 output.append(chunk)
-                onLine?(String(decoding: chunk, as: UTF8.self))
+                // A pipe read may contain several lines or split a UTF-8 sequence.
+                if let onLine {
+                    for end in offset..<output.endIndex where output[end] == 0x0A {
+                        let trimCR = end > lineStart && output[end - 1] == 0x0D
+                        onLine(String(decoding: output[lineStart..<(trimCR ? end - 1 : end)], as: UTF8.self))
+                        lineStart = end + 1
+                    }
+                }
+            }
+            if lineStart < output.endIndex {
+                onLine?(String(decoding: output[lineStart...], as: UTF8.self))
             }
             continuation.resume(returning: String(decoding: output, as: UTF8.self))
         }
@@ -23,7 +35,7 @@ private func readOutput(_ pipe: Pipe, onLine: ((String) -> Void)?) async -> Stri
 
 func runProcess(
     executable: URL, arguments: [String], currentDirectory: URL? = nil,
-    input: String? = nil, onLine: ((String) -> Void)? = nil
+    input: String? = nil, outputFile: FileHandle? = nil, onLine: ((String) -> Void)? = nil
 ) async throws -> ProcessResult {
     try Task.checkCancellation()
     let process = Process()
@@ -33,12 +45,13 @@ func runProcess(
     let output = Pipe()
     let errors = Pipe()
     let stdin = Pipe()
-    process.standardOutput = output
+    if let outputFile { process.standardOutput = outputFile }
+    else { process.standardOutput = output }
     process.standardError = errors
     process.standardInput = input == nil ? FileHandle.nullDevice : stdin
     try process.run()
     return try await withTaskCancellationHandler {
-        async let stdout = readOutput(output, onLine: onLine)
+        async let stdout = outputFile == nil ? readOutput(output, onLine: onLine) : ""
         async let stderr = readOutput(errors, onLine: onLine)
         if let input {
             try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
