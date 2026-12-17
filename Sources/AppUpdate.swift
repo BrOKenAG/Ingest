@@ -2,12 +2,20 @@ import AppKit
 import CryptoKit
 import Foundation
 
-// The project publishes stable vX.Y.Z tags to a private GitHub repository.
-// gh handles authentication. No token enters the app or the downloaded bundle.
+// The project publishes stable vX.Y.Z tags to a public release-only GitHub repository.
+// Source code stays in the private repository; no token is embedded in the app.
 struct AppUpdate {
-    static let repository = "BrOKenAG/Ingest"
+    static let repository = "BrOKenAG/Ingest-releases"
     static let releasesURL = URL(string: "https://github.com/\(repository)/releases/latest")!
+    private static let apiBase = "https://api.github.com/repos/\(repository)/releases"
     private static let publisherID = 43163310
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 300
+        return URLSession(configuration: config)
+    }()
     let version: String
     let assetID: Int
     let digest: String
@@ -53,41 +61,94 @@ struct AppUpdate {
         return AppUpdate(version: latest, assetID: asset.id, digest: digest, size: asset.size)
     }
 
-    private static func github(_ endpoint: String, output: FileHandle? = nil) async throws -> String {
-        guard let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(where: FileManager.default.isExecutableFile) else {
-            throw EngineError("私有更新需要 GitHub CLI。请安装 gh 并登录有仓库访问权限的账号。")
+    private static func request(_ endpoint: String, accept: String) -> URLRequest {
+        var req = URLRequest(url: URL(string: "\(apiBase)/\(endpoint)")!)
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        req.setValue("Ingest", forHTTPHeaderField: "User-Agent")
+        return req
+    }
+
+    private static func isTransient(_ error: Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet:
+            return true
+        default:
+            return false
         }
-        var arguments = ["api", "--hostname", "github.com", "repos/\(repository)/releases/" + endpoint]
-        if output != nil { arguments += ["-H", "Accept: application/octet-stream"] }
+    }
+
+    private static func httpError(_ status: Int) -> EngineError {
+        switch status {
+        case 403, 429:
+            return EngineError("GitHub 请求过于频繁，请稍后重试。")
+        case 404:
+            return EngineError("未找到可用的正式版本，请稍后再试。")
+        default:
+            return EngineError("获取 GitHub 更新失败（HTTP \(status)），请检查网络后重试。")
+        }
+    }
+
+    private static func fetch(_ endpoint: String) async throws -> Data {
+        let req = request(endpoint, accept: "application/vnd.github+json")
         for attempt in 0...2 {
             if attempt > 0 {
                 try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
-                try output?.truncate(atOffset: 0)
-                try output?.seek(toOffset: 0)
             }
-            let result = try await runProcess(executable: URL(fileURLWithPath: path), arguments: arguments, outputFile: output)
-            if result.code == 0 { return result.stdout }
-            if result.stderr.contains("timeout") || result.stderr.contains("connection reset") { continue }
-            if result.code == 4 || ["gh auth login", "HTTP 401", "HTTP 403", "HTTP 404"].contains(where: result.stderr.contains) {
-                throw EngineError("无法访问私有发布页。请用 gh auth login 登录有 Ingest 仓库权限的账号。")
+            do {
+                let (data, response) = try await session.data(for: req)
+                guard let http = response as? HTTPURLResponse else {
+                    throw EngineError("获取 GitHub 更新失败，请检查网络后重试。")
+                }
+                if http.statusCode == 200 { return data }
+                if (500...599).contains(http.statusCode), attempt < 2 { continue }
+                throw httpError(http.statusCode)
+            } catch let error as EngineError {
+                throw error
+            } catch {
+                if isTransient(error), attempt < 2 { continue }
+                throw EngineError("连接 GitHub 超时或网络异常，请稍后重试。")
             }
-            throw EngineError("获取 GitHub 更新失败，请检查网络后重试。")
         }
         throw EngineError("连接 GitHub 超时，请稍后重试。")
     }
 
     static func check(current: String) async throws -> AppUpdate? {
-        let json = try await github("latest")
-        return try available(in: Data(json.utf8), current: current)
+        let data = try await fetch("latest")
+        return try available(in: data, current: current)
     }
 
     func download(in folder: URL) async throws -> URL {
         let image = folder.appendingPathComponent(filename)
-        try Data().write(to: image, options: .withoutOverwriting)
-        let output = try FileHandle(forWritingTo: image)
-        defer { try? output.close() }
-        _ = try await Self.github("assets/\(assetID)", output: output)
-        return image
+        var req = URLRequest(url: URL(string: "https://github.com/\(Self.repository)/releases/download/v\(version)/\(filename)")!)
+        req.setValue("Ingest", forHTTPHeaderField: "User-Agent")
+        let fm = FileManager.default
+        for attempt in 0...2 {
+            if attempt > 0 {
+                try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+            }
+            do {
+                let (tempURL, response) = try await Self.session.download(for: req)
+                defer { try? fm.removeItem(at: tempURL) }
+                guard let http = response as? HTTPURLResponse else {
+                    throw EngineError("下载更新失败，请检查网络后重试。")
+                }
+                if http.statusCode == 200 {
+                    if fm.fileExists(atPath: image.path) { try fm.removeItem(at: image) }
+                    try fm.moveItem(at: tempURL, to: image)
+                    return image
+                }
+                if (500...599).contains(http.statusCode), attempt < 2 { continue }
+                throw Self.httpError(http.statusCode)
+            } catch let error as EngineError {
+                throw error
+            } catch {
+                if Self.isTransient(error), attempt < 2 { continue }
+                throw EngineError("下载更新超时或网络异常，请稍后重试。")
+            }
+        }
+        throw EngineError("下载更新超时，请稍后重试。")
     }
 
     func verify(_ image: URL) throws {

@@ -1,5 +1,11 @@
 # 变更记录
 
+## v1.2.1 (2026-12-17)
+
+- 将应用内更新通道切换至公开仅发布仓库 `BrOKenAG/Ingest-releases`（源码继续留在私有 `BrOKenAG/Ingest`）。
+- 移除对本机 `gh` CLI 的依赖，改用 macOS 原生 `URLSession` 检查更新并下载 DMG（无需安装 `gh` 或登录 GitHub，自动继承系统代理，继续严格校验发布者 ID、版本、Build 与 SHA-256）。
+- DMG 下载改走 `github.com/.../releases/download/` 以减少匿名 REST API 限流，并在触发 `403/429` 限流时提供明确提示与发布页跳转。
+
 ## v1.2.0 (2026-12-17)
 
 - 全局视觉与交互重构为 Minimal Industrial（极简工业主义）风格：新增 `IngestTheme` 统一浅/深色哑光底面、4pt 圆角、1px 分割线与低饱和矿物信号色（陶土、松绿、铁锈红、黄铜）。
