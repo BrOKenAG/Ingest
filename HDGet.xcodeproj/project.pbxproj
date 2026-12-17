@@ -22,6 +22,8 @@
 		1C000000000000000000000014 /* XHSPageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000014 /* XHSPageParser.swift */; };
 		1C000000000000000000000015 /* XHSService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000015 /* XHSService.swift */; };
 		1C000000000000000000000016 /* AppUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000016 /* AppUpdate.swift */; };
+		1C000000000000000000000017 /* CookieLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000017 /* CookieLoginSheet.swift */; };
+		1C000000000000000000000018 /* PlatformIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000018 /* PlatformIcon.swift */; };
 		1C000000000000000000000022 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000022 /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
@@ -41,6 +43,8 @@
 		1B000000000000000000000014 /* XHSPageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XHSPageParser.swift; sourceTree = "<group>"; };
 		1B000000000000000000000015 /* XHSService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XHSService.swift; sourceTree = "<group>"; };
 		1B000000000000000000000016 /* AppUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdate.swift; sourceTree = "<group>"; };
+		1B000000000000000000000017 /* CookieLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookieLoginSheet.swift; sourceTree = "<group>"; };
+		1B000000000000000000000018 /* PlatformIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformIcon.swift; sourceTree = "<group>"; };
 		1B000000000000000000000020 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1B000000000000000000000021 /* Ingest.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Ingest.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1B000000000000000000000022 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -84,6 +88,8 @@
 				1B000000000000000000000014 /* XHSPageParser.swift */,
 				1B000000000000000000000015 /* XHSService.swift */,
 				1B000000000000000000000016 /* AppUpdate.swift */,
+				1B000000000000000000000017 /* CookieLoginSheet.swift */,
+				1B000000000000000000000018 /* PlatformIcon.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -181,6 +187,8 @@
 				1C000000000000000000000014 /* XHSPageParser.swift in Sources */,
 				1C000000000000000000000015 /* XHSService.swift in Sources */,
 				1C000000000000000000000016 /* AppUpdate.swift in Sources */,
+				1C000000000000000000000017 /* CookieLoginSheet.swift in Sources */,
+				1C000000000000000000000018 /* PlatformIcon.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

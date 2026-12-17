@@ -63,6 +63,31 @@ enum Platform: String, Identifiable, CaseIterable {
         }
     }
 
+    var usesHeaderCookie: Bool { self == .douyin || self == .xiaohongshu }
+
+    var loginURL: URL? {
+        let raw: String
+        switch self {
+        case .douyin: raw = "https://www.douyin.com/"
+        case .xiaohongshu: raw = "https://www.xiaohongshu.com/"
+        case .youtube: raw = "https://www.youtube.com/"
+        case .bilibili: raw = "https://passport.bilibili.com/login"
+        case .instagram: raw = "https://www.instagram.com/accounts/login/"
+        case .pinterest: raw = "https://www.pinterest.com/login/"
+        case .vimeo: raw = "https://vimeo.com/log_in"
+        case .tiktok: raw = "https://www.tiktok.com/login"
+        case .twitter: raw = "https://x.com/i/flow/login"
+        case .twitch: raw = "https://www.twitch.tv/login"
+        case .facebook: raw = "https://www.facebook.com/login/"
+        case .dailymotion: raw = "https://www.dailymotion.com/signin"
+        case .weibo: raw = "https://weibo.com/newlogin"
+        case .xigua: raw = "https://www.ixigua.com/"
+        case .wikimedia: raw = "https://commons.wikimedia.org/w/index.php?title=Special:UserLogin"
+        case .generic: return nil
+        }
+        return URL(string: raw)
+    }
+
     // 分享短链用于识别站点，不参与 Cookie 导入。
     var linkDomains: [String] {
         switch self {

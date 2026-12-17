@@ -1,62 +1,73 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
-    enum Tab: String, CaseIterable, Identifiable {
-        case general = "通用"
-        case sites = "网站"
-        case engines = "引擎"
-        var id: String { rawValue }
-    }
-
-    @State private var tab: Tab = .general
+    @EnvironmentObject private var router: SettingsRouter
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-            SettingsRule().padding(.top, 14)
+            titleBar
+            IngestRule()
+
             Group {
-                switch tab {
-                case .general: GeneralSettings()
-                case .sites: SiteSettings()
-                case .engines: EngineSettings()
+                switch router.tab {
+                case .general:
+                    GeneralSettings()
+                case .sites:
+                    SiteSettings()
+                case .engines:
+                    EngineSettings()
                 }
             }
-            .padding(.top, 18)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 16)
-        .padding(.bottom, 22)
-        .frame(width: 500)
-        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+        .frame(width: 520)
+        .background(IngestTheme.canvas)
+        .ignoresSafeArea(.container, edges: .top)
+        .background(WindowChromeConfigurator(title: "设置"))
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            ForEach(Tab.allCases) { item in
-                Button {
-                    tab = item
-                } label: {
-                    Text(item.rawValue)
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .foregroundStyle(tab == item ? Color(nsColor: .windowBackgroundColor) : Color.primary)
-                        .background(
-                            tab == item ? Color.primary.opacity(0.82) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 3)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .strokeBorder(Color.primary.opacity(tab == item ? 0 : 0.45))
-                        )
+    private var titleBar: some View {
+        HStack(spacing: 0) {
+            Text("设置")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(IngestTheme.inkSecondary)
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases) { tab in
+                    let active = router.tab == tab
+                    Button {
+                        router.tab = tab
+                    } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 12, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? IngestTheme.ink : IngestTheme.inkSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .overlay(alignment: .bottom) {
+                                if active {
+                                    Rectangle()
+                                        .fill(IngestTheme.ink)
+                                        .frame(height: 2)
+                                        .padding(.horizontal, 8)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
-            Spacer()
         }
+        .padding(.leading, 80)
+        .padding(.trailing, 16)
+        .frame(height: 40)
     }
 }
+
+// MARK: - General
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var settings: AppSettings
@@ -66,172 +77,404 @@ private struct GeneralSettings: View {
     @AppStorage("checkUpdatesAtLaunch") private var autoCheck = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("下载位置")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Button {
-                        try? FileManager.default.createDirectory(at: settings.downloadDirectory, withIntermediateDirectories: true)
-                        NSWorkspace.shared.open(settings.downloadDirectory)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "folder")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("下载位置")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(IngestTheme.ink)
+                        Button {
+                            openDownloadDirectory()
+                        } label: {
                             Text((settings.downloadDirectory.path as NSString).abbreviatingWithTildeInPath)
-                                .font(.system(size: 13))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(IngestTheme.inkMuted)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                            Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.primary.opacity(0.35)))
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .help(settings.downloadDirectory.path)
                     }
-                    .buttonStyle(.plain)
-                    .help(settings.downloadDirectory.path)
-
-                    Button("更改…") { settings.chooseDownloadDirectory() }
-                        .buttonStyle(OutlineActionButtonStyle())
-                        .disabled(coordinator.busy)
+                    Spacer(minLength: 12)
+                    HStack(spacing: 6) {
+                        Button("打开") { openDownloadDirectory() }
+                            .buttonStyle(IngestButtonStyle(subtle: true, height: 26, horizontalPadding: 9, fontSize: 11))
+                        Button("更改…") { settings.chooseDownloadDirectory() }
+                            .buttonStyle(IngestButtonStyle(height: 26, horizontalPadding: 9, fontSize: 11))
+                            .disabled(coordinator.busy)
+                    }
                 }
-            }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
 
-            SettingsRule(opacity: 0.14)
+                IngestRule()
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Ingest \(updater.version) (\(updater.build))")
-                        .font(.system(size: 13))
-                    Spacer()
-                    if updater.busy { ProgressView().controlSize(.small) }
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("版本")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(IngestTheme.ink)
+                        Text("Ingest \(updater.version) (\(updater.build))")
+                            .font(.system(size: 11, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(IngestTheme.inkMuted)
+                        if !updater.status.isEmpty {
+                            Text(updater.status)
+                                .font(.system(size: 11))
+                                .foregroundStyle(IngestTheme.inkSecondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 12)
+                    if updater.busy {
+                        ProgressView().controlSize(.small)
+                    }
                     Button("检查更新…") { updater.check(coordinator, engines: engines) }
-                        .buttonStyle(OutlineActionButtonStyle(height: 26))
+                        .buttonStyle(IngestButtonStyle(height: 26, horizontalPadding: 9, fontSize: 11))
                         .disabled(updater.busy)
                 }
-                Toggle("启动时检查更新", isOn: $autoCheck)
-                    .font(.system(size: 12))
-                if !updater.status.isEmpty {
-                    Text(updater.status)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+
+                IngestRule()
+
+                HStack {
+                    Text("启动时检查更新")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(IngestTheme.ink)
+                    Spacer()
+                    Toggle("", isOn: $autoCheck)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
             }
+            .background(IngestTheme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: IngestTheme.radius))
+            .overlay(RoundedRectangle(cornerRadius: IngestTheme.radius).strokeBorder(IngestTheme.line, lineWidth: 1))
         }
+        .padding(16)
+    }
+
+    private func openDownloadDirectory() {
+        try? FileManager.default.createDirectory(at: settings.downloadDirectory, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(settings.downloadDirectory)
     }
 }
+
+// MARK: - Sites (2-column 1px precision grid, no scroll)
 
 private struct SiteSettings: View {
     @EnvironmentObject private var settings: AppSettings
+    @State private var loginPlatform: Platform?
+    @State private var isDropTargeted = false
+    @State private var toast: ToastFeedback?
+    @State private var toastTask: Task<Void, Never>?
+
+    private var platforms: [Platform] {
+        let supported = Platform.allCases.filter { !$0.cookieDomains.isEmpty }
+        let connected = supported.filter { !settings.cookie(for: $0).isEmpty }
+        let disconnected = supported.filter { settings.cookie(for: $0).isEmpty }
+        return connected + disconnected
+    }
+
+    private var connectedCount: Int {
+        Platform.allCases.filter { !$0.cookieDomains.isEmpty && !settings.cookie(for: $0).isEmpty }.count
+    }
+
+    private var rows: [(Platform, Platform?)] {
+        let list = platforms
+        return stride(from: 0, to: list.count, by: 2).map { index in
+            (list[index], index + 1 < list.count ? list[index + 1] : nil)
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("网站 Cookie")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Platform.allCases.filter { !$0.cookieDomains.isEmpty }) { platform in
-                        CookieRow(platform: platform)
-                        SettingsRule(opacity: 0.1)
+        let rowList = rows
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("网站授权")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(IngestTheme.ink)
+                Text("已连接 \(connectedCount) / \(platforms.count)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(IngestTheme.inkMuted)
+
+                Spacer(minLength: 8)
+
+                Button {
+                    settings.importAllCookieFile()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.down.to.line")
+                            .font(.system(size: 10, weight: .medium))
+                        Text("批量导入…")
                     }
                 }
-                .padding(.trailing, 10)
+                .buttonStyle(IngestButtonStyle(subtle: true, height: 26, horizontalPadding: 9, fontSize: 11))
+                .help("导入包含多个网站的 cookies.txt，也可直接拖入列表")
             }
-            .frame(height: 280)
-            if let error = settings.cookieError {
-                Text(error).font(.system(size: 12)).foregroundStyle(.red)
+
+            VStack(spacing: 0) {
+                ForEach(Array(rowList.enumerated()), id: \.offset) { rowIndex, pair in
+                    HStack(spacing: 0) {
+                        SiteGridCell(platform: pair.0) {
+                            loginPlatform = pair.0
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        Rectangle()
+                            .fill(IngestTheme.line)
+                            .frame(width: 1)
+
+                        if let second = pair.1 {
+                            SiteGridCell(platform: second) {
+                                loginPlatform = second
+                            }
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Text("拖入 cookies.txt 可批量导入")
+                                .font(.system(size: 11))
+                                .foregroundStyle(IngestTheme.inkMuted)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(IngestTheme.canvas)
+                        }
+                    }
+                    .frame(height: 38)
+
+                    if rowIndex < rowList.count - 1 {
+                        IngestRule()
+                    }
+                }
+            }
+            .background(IngestTheme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: IngestTheme.radius))
+            .overlay(
+                RoundedRectangle(cornerRadius: IngestTheme.radius)
+                    .strokeBorder(isDropTargeted ? IngestTheme.lineStrong : IngestTheme.line, lineWidth: isDropTargeted ? 1.5 : 1)
+            )
+            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleDrop)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 16)
+        .overlay(alignment: .bottom) {
+            if let toast {
+                ToastBanner(feedback: toast) {
+                    dismissToast()
+                }
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: toast)
+        .onChange(of: settings.cookieNotice) { value in
+            guard let value, !value.isEmpty else { return }
+            showToast(.info(value), duration: 3.0)
+        }
+        .onChange(of: settings.cookieError) { value in
+            guard let value, !value.isEmpty else { return }
+            showToast(.error(value), duration: 4.5)
+        }
+        .onAppear {
+            if let error = settings.cookieError, !error.isEmpty {
+                showToast(.error(error), duration: 4.5)
+            }
+        }
+        .onDisappear {
+            toastTask?.cancel()
+            settings.cookieNotice = nil
+        }
+        .sheet(item: $loginPlatform) { platform in
+            CookieLoginSheet(platform: platform)
+                .environmentObject(settings)
+        }
+    }
+
+    private func showToast(_ feedback: ToastFeedback, duration: Double) {
+        toastTask?.cancel()
+        toast = feedback
+        toastTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await MainActor.run { dismissToast() }
+        }
+    }
+
+    private func dismissToast() {
+        toastTask?.cancel()
+        toastTask = nil
+        toast = nil
+        settings.cookieNotice = nil
+        settings.cookieError = nil
+    }
+
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
+            return false
+        }
+        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+            let url: URL?
+            if let data = item as? Data {
+                url = URL(dataRepresentation: data, relativeTo: nil)
+            } else {
+                url = item as? URL
+            }
+            guard let url else { return }
+            DispatchQueue.main.async {
+                settings.importAllCookieFile(at: url)
+            }
+        }
+        return true
     }
 }
 
-private struct CookieRow: View {
+private struct SiteGridCell: View {
     @EnvironmentObject private var settings: AppSettings
     let platform: Platform
+    let onLogin: () -> Void
 
-    private var isConfigured: Bool { !settings.cookie(for: platform).isEmpty }
+    private var hasCookie: Bool { !settings.cookie(for: platform).isEmpty }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            PlatformIcon(platform: platform, size: 18)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+
             Text(platform.label)
-                .font(.system(size: 13))
-            Spacer()
-            if isConfigured {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text("已配置")
-                }
                 .font(.system(size: 12))
-                .foregroundStyle(.primary)
-            } else {
-                Text("未配置")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                .foregroundStyle(IngestTheme.ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+
+            Spacer(minLength: 4)
+
+            if hasCookie {
+                IngestDot(color: IngestTheme.signalOk, size: 5)
+                    .help("已保存本地 Cookie")
             }
-            Button("导入…") { settings.importCookieFile(for: platform) }
-                .buttonStyle(OutlineActionButtonStyle(height: 26))
-            if isConfigured {
-                Button {
-                    settings.setCookie("", for: platform)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11))
+
+            Menu {
+                if hasCookie {
+                    Button { onLogin() } label: {
+                        Label("重新登录…", systemImage: "arrow.clockwise")
+                    }
+                    Button { settings.pasteCookie(for: platform) } label: {
+                        Label("粘贴覆盖 Cookie / cURL", systemImage: "doc.on.clipboard")
+                    }
+                    Button { settings.importCookieFile(for: platform) } label: {
+                        Label("导入 cookies.txt 覆盖…", systemImage: "doc.badge.plus")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        settings.setCookie("", for: platform)
+                        if settings.cookieError == nil {
+                            settings.cookieNotice = "已移除 \(platform.label) 的本地 Cookie"
+                        }
+                    } label: {
+                        Label("移除授权", systemImage: "trash")
+                    }
+                } else {
+                    Button { onLogin() } label: {
+                        Label("网页登录…", systemImage: "globe")
+                    }
+                    Button { settings.pasteCookie(for: platform) } label: {
+                        Label("粘贴 Cookie / cURL", systemImage: "doc.on.clipboard")
+                    }
+                    Button { settings.importCookieFile(for: platform) } label: {
+                        Label("导入 cookies.txt…", systemImage: "doc.badge.plus")
+                    }
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("清除")
+            } label: {
+                HStack(spacing: 4) {
+                    Text(hasCookie ? "管理" : "连接")
+                        .font(.system(size: 11))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .foregroundStyle(IngestTheme.inkMuted)
+                }
+                .foregroundStyle(hasCookie ? IngestTheme.inkSecondary : IngestTheme.ink)
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(hasCookie ? Color.clear : IngestTheme.surfaceMuted, in: RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(IngestTheme.line, lineWidth: 1))
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
         }
-        .frame(height: 40)
+        .padding(.horizontal, 10)
+        .frame(maxHeight: .infinity)
+        .background(IngestTheme.surface)
     }
 }
+
+// MARK: - Engines
 
 private struct EngineSettings: View {
     @EnvironmentObject private var engines: EngineManager
     @EnvironmentObject private var coordinator: DownloadCoordinator
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(EngineKind.allCases, id: \.self) { kind in
-                HStack(spacing: 10) {
-                    Text(kind.label)
-                        .font(.system(size: 13))
-                    Spacer()
-                    Text(engines.versions[kind] ?? "未安装")
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    if engines.busy == kind {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 52)
-                    } else {
-                        Button(engines.versions[kind] == nil ? "安装" : "更新") { update(kind) }
-                            .buttonStyle(OutlineActionButtonStyle(height: 26))
-                            .disabled(engines.busy != nil || coordinator.busy)
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(spacing: 0) {
+                let kinds = Array(EngineKind.allCases)
+                ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
+                    let installed = engines.versions[kind] != nil
+                    HStack(spacing: 10) {
+                        IngestDot(color: installed ? IngestTheme.signalOk : IngestTheme.signalWarn, size: 6)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(kind.label)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(IngestTheme.ink)
+                            Text(engines.versions[kind] ?? "未安装")
+                                .font(.system(size: 11, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(installed ? IngestTheme.inkMuted : IngestTheme.signalWarn)
+                        }
+
+                        Spacer(minLength: 12)
+
+                        if engines.busy == kind {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 50)
+                        } else {
+                            Button(installed ? "更新" : "安装") { update(kind) }
+                                .buttonStyle(IngestButtonStyle(prominent: !installed, height: 26, horizontalPadding: 10, fontSize: 11))
+                                .disabled(engines.busy != nil || coordinator.busy)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+
+                    if index < kinds.count - 1 {
+                        IngestRule()
                     }
                 }
-                .frame(height: 44)
-                SettingsRule(opacity: 0.1)
+            }
+            .background(IngestTheme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: IngestTheme.radius))
+            .overlay(RoundedRectangle(cornerRadius: IngestTheme.radius).strokeBorder(IngestTheme.line, lineWidth: 1))
+
+            if !engines.status.isEmpty {
+                Text(engines.status)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(IngestTheme.inkSecondary)
+                    .lineLimit(2)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                if !engines.status.isEmpty {
-                    Text(engines.status)
-                        .lineLimit(2)
-                        .foregroundStyle(.primary.opacity(0.75))
-                }
-                Text("引擎由各发布方独立提供，首次使用时下载，不随应用分发。")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.system(size: 11))
-            .padding(.top, 14)
+            Text("引擎由各发布方独立提供，首次使用时下载，不随应用分发。")
+                .font(.system(size: 11))
+                .foregroundStyle(IngestTheme.inkMuted)
         }
+        .padding(16)
     }
 
     private func update(_ kind: EngineKind) {
@@ -242,32 +485,35 @@ private struct EngineSettings: View {
     }
 }
 
-private struct SettingsRule: View {
-    var opacity = 0.55
+// MARK: - Toast
 
-    var body: some View {
-        Rectangle().fill(Color.primary.opacity(opacity)).frame(height: 1)
-    }
+private struct ToastFeedback: Equatable {
+    enum Kind: Equatable { case info, error }
+    let id = UUID()
+    let kind: Kind
+    let message: String
+
+    static func info(_ message: String) -> ToastFeedback { ToastFeedback(kind: .info, message: message) }
+    static func error(_ message: String) -> ToastFeedback { ToastFeedback(kind: .error, message: message) }
 }
 
-private struct OutlineActionButtonStyle: ButtonStyle {
-    var height: CGFloat = 32
-    @Environment(\.isEnabled) private var isEnabled
+private struct ToastBanner: View {
+    let feedback: ToastFeedback
+    let onDismiss: () -> Void
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12))
-            .foregroundStyle(Color.primary.opacity(isEnabled ? 1 : 0.35))
-            .padding(.horizontal, 12)
-            .frame(height: height)
-            .background(
-                Color.primary.opacity(configuration.isPressed ? 0.08 : 0),
-                in: RoundedRectangle(cornerRadius: 4)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(Color.primary.opacity(isEnabled ? 0.45 : 0.2))
-            )
-            .contentShape(Rectangle())
+    var body: some View {
+        HStack(spacing: 6) {
+            IngestDot(color: feedback.kind == .error ? IngestTheme.signalError : IngestTheme.signalOk, size: 6)
+            Text(feedback.message)
+                .font(.system(size: 11))
+                .foregroundStyle(IngestTheme.ink)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(IngestTheme.surface, in: RoundedRectangle(cornerRadius: IngestTheme.radius))
+        .overlay(RoundedRectangle(cornerRadius: IngestTheme.radius).strokeBorder(IngestTheme.lineStrong.opacity(0.35), lineWidth: 1))
+        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+        .onTapGesture(perform: onDismiss)
     }
 }

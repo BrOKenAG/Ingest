@@ -70,7 +70,77 @@ struct CookieCheck {
         precondition(damaged.cookieError != nil && damaged.cookie(for: .twitter).isEmpty)
         let retained = try Data(contentsOf: store)
         precondition(retained == broken)
+
+        // Login URL coverage
+        for platform in Platform.allCases {
+            if platform.cookieDomains.isEmpty {
+                precondition(platform.loginURL == nil)
+            } else {
+                precondition(platform.loginURL?.scheme == "https")
+            }
+        }
+
+        // cURL extraction & paste parsing
+        let curlSingle = """
+        curl 'https://www.youtube.com/watch?v=1' \\
+          -H 'user-agent: test' \\
+          -H 'cookie: SID=abc; HSID=def=='
+        """
+        precondition(AppSettings.parseCookieInput(curlSingle, for: .youtube) == "SID=abc; HSID=def==")
+        let curlFlag = #"curl -b "SESSDATA=xyz; bili_jct=123" "https://www.bilibili.com/""#
+        precondition(AppSettings.parseCookieInput(curlFlag, for: .bilibili) == "SESSDATA=xyz; bili_jct=123")
+        let curlEq = #"curl --header="Cookie: web_session=ok" https://www.xiaohongshu.com/"#
+        precondition(AppSettings.parseCookieInput(curlEq, for: .xiaohongshu) == "web_session=ok")
+        precondition(AppSettings.parseCookieInput("curl https://example.com/", for: .youtube).isEmpty)
+
+        // HTTPCookie formatting (Netscape + header + expiry + domain filtering)
+        let now = Date()
+        let future = now.addingTimeInterval(3600)
+        let past = now.addingTimeInterval(-3600)
+        let httpOnlyCookie = HTTPCookie.cookies(withResponseHeaderFields: [
+            "Set-Cookie": "SESSDATA=secret; Domain=.bilibili.com; Path=/; Secure; HttpOnly; Max-Age=3600"
+        ], for: URL(string: "https://www.bilibili.com/")!).first!
+        let plainCookie = HTTPCookie(properties: [
+            .domain: "www.bilibili.com", .path: "/video", .name: "b_lsid", .value: "42",
+            .expires: future
+        ])!
+        let expiredCookie = HTTPCookie(properties: [
+            .domain: ".bilibili.com", .path: "/", .name: "old", .value: "dead", .expires: past
+        ])!
+        let foreignCookie = HTTPCookie(properties: [
+            .domain: ".evilbilibili.com", .path: "/", .name: "bad", .value: "1", .expires: future
+        ])!
+        let formatted = AppSettings.formatCookies([plainCookie, expiredCookie, foreignCookie, httpOnlyCookie],
+                                                  domains: Platform.bilibili.cookieDomains, asHeader: false, now: now)
+        let httpOnlyExpiry = String(Int64(httpOnlyCookie.expiresDate!.timeIntervalSince1970))
+        let plainExpiry = String(Int64(plainCookie.expiresDate!.timeIntervalSince1970))
+        precondition(httpOnlyCookie.isHTTPOnly)
+        precondition(formatted == "# Netscape HTTP Cookie File\n#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t\(httpOnlyExpiry)\tSESSDATA\tsecret\nwww.bilibili.com\tFALSE\t/video\tFALSE\t\(plainExpiry)\tb_lsid\t42\n")
+        let formattedHeader = AppSettings.formatCookies([plainCookie, httpOnlyCookie, foreignCookie],
+                                                        domains: Platform.bilibili.cookieDomains, asHeader: true, now: now)
+        precondition(formattedHeader == "SESSDATA=secret; b_lsid=42")
+
+        // Batch import & paste
+        try fm.removeItem(at: store)
+        let batch = AppSettings(defaults: defaults, supportDirectory: root)
+        let multiFile = [
+            "# Netscape HTTP Cookie File",
+            "#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tb1",
+            ".xiaohongshu.com\tTRUE\t/\tTRUE\t0\tweb_session\tx1",
+            ".unknown.example\tTRUE\t/\tTRUE\t0\tfoo\tbar"
+        ].joined(separator: "\n")
+        let imported = batch.importAllCookies(from: multiFile)
+        precondition(Set(imported) == Set([.bilibili, .xiaohongshu]))
+        precondition(batch.cookie(for: .xiaohongshu) == "web_session=x1")
+        precondition(batch.cookie(for: .bilibili).hasPrefix("# Netscape HTTP Cookie File"))
+        precondition(batch.cookie(for: .youtube).isEmpty)
+        precondition(batch.importAllCookies(from: "plain=1").isEmpty && batch.cookieError != nil)
+        batch.pasteCookie(for: .youtube, from: curlSingle)
+        precondition(batch.cookie(for: .youtube) == "SID=abc; HSID=def==" && batch.cookieError == nil)
+        batch.pasteCookie(for: .youtube, from: "   ")
+        precondition(batch.cookieError != nil)
+
         try fm.removeItem(at: root)
-        print("Cookie 旧配置、域名过滤、空值、跨站保留与清除、损坏文件保护测试通过")
+        print("Cookie 旧配置、域名过滤、cURL 解析、HTTPCookie 格式化、批量导入、粘贴与损坏文件保护测试通过")
     }
 }

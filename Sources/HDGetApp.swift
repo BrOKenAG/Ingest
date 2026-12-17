@@ -7,6 +7,7 @@ struct HDGetApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var updater = AppUpdater()
     @StateObject private var engines = EngineManager.shared
+    @StateObject private var router = SettingsRouter()
 
     var body: some Scene {
         WindowGroup(id: "main") {
@@ -15,6 +16,7 @@ struct HDGetApp: App {
                 .environmentObject(settings)
                 .environmentObject(engines)
                 .environmentObject(updater)
+                .environmentObject(router)
                 .disabled(updater.restarting)
                 .onAppear { updater.check(coordinator, engines: engines, automatic: true) }
                 .frame(minWidth: 520, idealWidth: 620, maxWidth: 900)
@@ -36,6 +38,7 @@ struct HDGetApp: App {
                 .environmentObject(settings)
                 .environmentObject(engines)
                 .environmentObject(updater)
+                .environmentObject(router)
                 .disabled(updater.restarting)
         }
 
@@ -126,85 +129,108 @@ private struct MenuBarPopover: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text("最高画质")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(IngestTheme.inkSecondary)
 
                 Spacer()
 
-                Button("打开主窗口") { showMainWindow() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Rectangle().fill(Color.primary.opacity(0.45)).frame(height: 1)
-
-            if let first = links.first {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(LinkParser.platform(for: first).label)
-                            .font(.system(size: 11))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.45)))
-                        if links.count > 1 {
-                            Text("共 \(links.count) 条链接")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
+                Button {
+                    showMainWindow()
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("打开主窗口")
+                        Image(systemName: "arrow.up.forward")
+                            .font(.system(size: 9, weight: .medium))
                     }
-                    Text(first)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .truncationMode(.middle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(IngestTheme.inkSecondary)
                 }
-            } else {
-                Text("剪贴板中未检测到链接")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            IngestRule()
+
+            VStack(alignment: .leading, spacing: 10) {
+                if let first = links.first {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            PlatformCodeBadge(platform: LinkParser.platform(for: first))
+                            Text(links.count > 1 ? "共 \(links.count) 条链接" : "剪贴板")
+                                .font(.system(size: 10))
+                                .foregroundStyle(IngestTheme.inkMuted)
+                        }
+                        Text(first)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(IngestTheme.ink)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-            }
-
-            Button {
-                guard canEnqueue else { return }
-                coordinator.enqueue(text: newLinks.joined(separator: "\n"), quality: .highest)
-            } label: {
-                Text(actionTitle)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 32)
-                    .background(
-                        Color.primary.opacity(canEnqueue ? 0.82 : 0.22),
-                        in: RoundedRectangle(cornerRadius: 4)
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(!canEnqueue)
-
-            if !coordinator.tasks.isEmpty {
-                Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
-                let done = coordinator.tasks.filter { $0.state == .done }.count
-                HStack {
-                    Text(coordinator.queueStatus)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(done) / \(coordinator.tasks.count) · \(Int((coordinator.progressFraction * 100).rounded()))%")
-                        .monospacedDigit()
+                    .background(IngestTheme.surface, in: RoundedRectangle(cornerRadius: IngestTheme.radius))
+                    .overlay(RoundedRectangle(cornerRadius: IngestTheme.radius).strokeBorder(IngestTheme.line, lineWidth: 1))
+                } else {
+                    Text("剪贴板中未检测到链接")
+                        .font(.system(size: 12))
+                        .foregroundStyle(IngestTheme.inkMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
                 }
-                .font(.system(size: 11))
+
+                Button {
+                    guard canEnqueue else { return }
+                    coordinator.enqueue(text: newLinks.joined(separator: "\n"), quality: .highest)
+                } label: {
+                    Text(actionTitle)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(IngestButtonStyle(prominent: true, height: 34, horizontalPadding: 12, fontSize: 12))
+                .disabled(!canEnqueue)
+
+                if !coordinator.tasks.isEmpty {
+                    IngestRule()
+                    let done = coordinator.tasks.filter { $0.state == .done }.count
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text(coordinator.queueStatus)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .foregroundStyle(IngestTheme.inkSecondary)
+                            Spacer()
+                            Text("\(done) / \(coordinator.tasks.count) · \(Int((coordinator.progressFraction * 100).rounded()))%")
+                                .font(.system(size: 10, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(IngestTheme.inkSecondary)
+                        }
+                        .font(.system(size: 10))
+                        let hasFailed = coordinator.tasks.contains {
+                            if case .failed = $0.state { return true }
+                            return false
+                        }
+                        IngestMatrix(
+                            mode: coordinator.busy ? .downloading : (hasFailed ? .failed : .done),
+                            fraction: coordinator.progressFraction,
+                            failedFraction: Double(coordinator.tasks.filter {
+                                if case .failed = $0.state { return true }
+                                return false
+                            }.count) / Double(coordinator.tasks.count),
+                            barHeight: 10,
+                            count: 18,
+                            showRuler: false
+                        )
+                    }
+                }
             }
+            .padding(12)
         }
-        .padding(14)
-        .frame(width: 270)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(width: 272)
+        .background(IngestTheme.canvas)
         .onAppear(perform: refreshClipboard)
     }
 
