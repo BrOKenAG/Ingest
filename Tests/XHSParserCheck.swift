@@ -76,10 +76,52 @@ struct XHSParserCheck {
             "https://ci.xiaohongshu.com/notes_pre_post/1040g3k03251uelqnju0g4ags8fdml4cq6qvaioo?imageView2/2/w/0/format/jpg")
         precondition(parsedImages.note.media[1].candidates.count == 1, "Invalid host should be filtered")
 
-        // 4. LinkParser recognizes xhslink.cn as xiaohongshu
+        // 4. XHS Live Photo extracts paired stream video candidates
+        let liveJSON = """
+        {"note":{"noteDetailMap":{"\(noteID)":{"note":{
+          "noteId":"\(noteID)","type":"normal","title":"实况测试",
+          "imageList":[
+            {"fileId":"live-1","width":1080,"height":1440,"livePhoto":true,
+             "stream":{"h264":[
+               {"masterUrl":"https://sns-video-bd.xhscdn.com/stream/live1-low.mp4","width":720,"height":960,"videoBitrate":800},
+               {"masterUrl":"https://sns-video-bd.xhscdn.com/stream/live1-hi.mp4","backupUrls":["https://sns-video-hw.xhscdn.com/stream/live1-hi.mp4"],"width":1080,"height":1440,"videoBitrate":2400}
+             ]}},
+            {"fileId":"still-2","width":1080,"height":1440}
+          ]
+        }}}}}
+        """
+        let liveParsed = try parser.parse(html: "<script>window.__INITIAL_STATE__=\(liveJSON);</script>",
+                                          finalURL: noteURL, sourceURL: noteURL)
+        precondition(liveParsed.note.media.count == 2)
+        precondition(liveParsed.note.media[0].kind == .image)
+        precondition(liveParsed.note.media[0].liveVideoCandidates.count == 3)
+        precondition(liveParsed.note.media[0].liveVideoCandidates[0].url.absoluteString ==
+            "https://sns-video-bd.xhscdn.com/stream/live1-hi.mp4")
+        precondition(liveParsed.note.media[1].liveVideoCandidates.isEmpty)
+
+        // 5. Douyin Live Photo preserves liveVideoCandidates across DOM capture merge
+        let dyID = "7312345678901234567"
+        let dyURL = URL(string: "https://www.douyin.com/note/\(dyID)")!
+        let dyPayload = """
+        <script>window._ROUTER_DATA = {"aweme_id":"\(dyID)","desc":"抖音实况","images":[
+          {"url_list":["https://p3-pc-sign.douyinpic.com/tos-cn-i-0813/photoA~tplv-dy-aweme.jpeg?x=1"],"width":1080,"height":1440,
+           "video":{"width":1080,"height":1440,"play_addr":{"url_list":["https://v26-web.douyinvod.com/live/photoA.mp4"]}}}
+        ]};</script>
+        <script>window.__INITIAL_STATE__ = {"workID":"\(dyID)","images":[
+          {"src":"https://p9-pc-sign.douyinpic.com/tos-cn-i-0813/photoA~tplv-dy-aweme.webp?x=2","width":1080,"height":1440}
+        ]};</script>
+        """
+        let dyParsed = try DouyinPageParser().parse(html: dyPayload, finalURL: dyURL, sourceURL: dyURL)
+        precondition(dyParsed.media.count == 1)
+        precondition(dyParsed.media[0].kind == .image)
+        precondition(dyParsed.media[0].liveVideoCandidates.count == 1)
+        precondition(dyParsed.media[0].liveVideoCandidates[0].url.absoluteString ==
+            "https://v26-web.douyinvod.com/live/photoA.mp4")
+
+        // 6. LinkParser recognizes xhslink.cn as xiaohongshu
         precondition(LinkParser.platform(for: "https://xhslink.cn/o/9IQTyyb2aVh") == .xiaohongshu)
         precondition(LinkParser.platform(for: "https://www.xiaohongshu.com/explore/\(noteID)") == .xiaohongshu)
 
-        print("XHSPageParser 原片解析与图文原图单元测试通过")
+        print("XHSPageParser 原片解析、图文原图与动态照片单元测试通过")
     }
 }

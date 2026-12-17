@@ -197,8 +197,15 @@ struct DouyinPageParser {
             guard let first = candidates.first else { continue }
             let key = stableKey(first.url)
             guard seen.insert(key).inserted else { continue }
+            var liveCandidates: [MediaCandidate] = []
+            if let liveVideo = dictionary(node, keys: ["video", "live_photo_video", "livePhotoVideo"]) {
+                var acc = VideoAccumulator()
+                collectVideo(from: liveVideo, into: &acc)
+                liveCandidates = orderedVideoCandidates(acc.candidates)
+            }
             result.append(MediaItem(id: "douyin-image-\(noteID)-\(index)-\(key)", kind: .image,
-                                    candidates: candidates, declaredWidth: width, declaredHeight: height))
+                                    candidates: candidates, declaredWidth: width, declaredHeight: height,
+                                    liveVideoCandidates: liveCandidates))
         }
         return result
     }
@@ -234,6 +241,7 @@ struct DouyinPageParser {
         var order: [String] = []
         var grouped: [String: [MediaCandidate]] = [:]
         var sizes: [String: (width: Int, height: Int)] = [:]
+        var liveVideos: [String: [MediaCandidate]] = [:]
 
         func absorb(_ candidate: MediaCandidate) {
             let key = photoKey(candidate.url)
@@ -245,7 +253,15 @@ struct DouyinPageParser {
         }
 
         for candidate in captured { absorb(candidate) }
-        for item in structured { for candidate in item.candidates { absorb(candidate) } }
+        for item in structured {
+            for candidate in item.candidates {
+                absorb(candidate)
+                if !item.liveVideoCandidates.isEmpty {
+                    let key = photoKey(candidate.url)
+                    liveVideos[key, default: []].append(contentsOf: item.liveVideoCandidates)
+                }
+            }
+        }
 
         return order.enumerated().compactMap { index, key in
             guard let candidates = grouped[key], !candidates.isEmpty else { return nil }
@@ -258,8 +274,10 @@ struct DouyinPageParser {
                 }
                 .map(\.element)
             let size = sizes[key] ?? (0, 0)
+            let live = orderedVideoCandidates(liveVideos[key] ?? [])
             return MediaItem(id: "douyin-image-\(noteID)-\(index)-\(hash(key))", kind: .image,
-                             candidates: unique(ordered), declaredWidth: size.width, declaredHeight: size.height)
+                             candidates: unique(ordered), declaredWidth: size.width, declaredHeight: size.height,
+                             liveVideoCandidates: live)
         }
     }
 

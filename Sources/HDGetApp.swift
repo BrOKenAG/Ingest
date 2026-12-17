@@ -131,11 +131,25 @@ private struct MenuBarPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("最高画质")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(IngestTheme.inkSecondary)
+                Button {
+                    openDownloadDirectory()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(IngestTheme.inkSecondary)
+                        Text(settings.downloadDirectory.lastPathComponent)
+                            .font(.system(size: 11))
+                            .foregroundStyle(IngestTheme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("打开下载位置：\(settings.downloadDirectory.path)")
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 Button {
                     showMainWindow()
@@ -237,6 +251,11 @@ private struct MenuBarPopover: View {
     private func refreshClipboard() {
         let text = NSPasteboard.general.string(forType: .string) ?? ""
         links = LinkParser.extractURLs(from: text)
+    }
+
+    private func openDownloadDirectory() {
+        try? FileManager.default.createDirectory(at: settings.downloadDirectory, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(settings.downloadDirectory)
     }
 
     private func showMainWindow() {

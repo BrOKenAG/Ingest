@@ -339,51 +339,7 @@ struct XHSPageParser {
 
             // 候选 2：media.stream 变体，按分辨率优先、码率/体积次之降序排列
             if let stream = (video["media"] as? [String: Any])?["stream"] as? [String: Any] {
-                struct Variant {
-                    let url: URL
-                    let width: Int
-                    let height: Int
-                    let bitrate: Int
-                    let isBackup: Bool
-                }
-                var variants: [Variant] = []
-                for key in stream.keys.sorted() {
-                    guard let list = stream[key] as? [Any] else { continue }
-                    for case let variant as [String: Any] in list {
-                        let w = Self.declaredDimension(variant["width"])
-                        let h = Self.declaredDimension(variant["height"])
-                        let bitrate = Self.declaredInt(variant["videoBitrate"])
-                            ?? Self.declaredInt(variant["avgBitrate"])
-                            ?? Self.declaredInt(variant["size"])
-                            ?? 0
-                        if let master = variant["masterUrl"] as? String,
-                           let url = URL(string: master),
-                           let valid = ShareLinkParser.validatedMediaURL(url),
-                           !valid.path.lowercased().hasSuffix(".m3u8") {
-                            variants.append(Variant(url: valid, width: w, height: h, bitrate: bitrate, isBackup: false))
-                        }
-                        if let backups = variant["backupUrls"] as? [String] {
-                            for raw in backups {
-                                guard let url = URL(string: raw),
-                                      let valid = ShareLinkParser.validatedMediaURL(url),
-                                      !valid.path.lowercased().hasSuffix(".m3u8") else { continue }
-                                variants.append(Variant(url: valid, width: w, height: h, bitrate: bitrate, isBackup: true))
-                            }
-                        }
-                    }
-                }
-                variants.sort {
-                    let lhsPixels = Int64($0.width) * Int64($0.height)
-                    let rhsPixels = Int64($1.width) * Int64($1.height)
-                    if lhsPixels != rhsPixels { return lhsPixels > rhsPixels }
-                    if $0.bitrate != $1.bitrate { return $0.bitrate > $1.bitrate }
-                    if $0.isBackup != $1.isBackup { return !$0.isBackup }
-                    return $0.url.absoluteString < $1.url.absoluteString
-                }
-                for (rank, v) in variants.enumerated() {
-                    candidates.append(MediaCandidate(url: v.url, declaredWidth: v.width, declaredHeight: v.height,
-                                                     qualityRank: 500_000_000 - rank))
-                }
+                candidates.append(contentsOf: Self.streamVideoCandidates(from: stream))
             }
 
             candidates.sort { $0.qualityRank > $1.qualityRank }
@@ -464,8 +420,67 @@ struct XHSPageParser {
         let stableID = fileID.map { "img-" + $0 } ?? ("img-" + stableHash(candidates[0].url.absoluteString))
         guard seenIDs.insert(stableID).inserted else { return nil }
 
+        // 实况图（Live Photo）：提取 image.stream 或 image.media.stream 里的配对视频候选
+        var liveCandidates: [MediaCandidate] = []
+        if let stream = (image["stream"] as? [String: Any])
+            ?? ((image["media"] as? [String: Any])?["stream"] as? [String: Any]) {
+            liveCandidates = Self.streamVideoCandidates(from: stream)
+        }
+
         return MediaItem(id: stableID, kind: .image, candidates: candidates,
-                         declaredWidth: declaredW, declaredHeight: declaredH)
+                         declaredWidth: declaredW, declaredHeight: declaredH,
+                         liveVideoCandidates: liveCandidates)
+    }
+
+    private static func streamVideoCandidates(from stream: [String: Any]) -> [MediaCandidate] {
+        struct Variant {
+            let url: URL
+            let width: Int
+            let height: Int
+            let bitrate: Int
+            let isBackup: Bool
+        }
+        var variants: [Variant] = []
+        for key in stream.keys.sorted() {
+            guard let list = stream[key] as? [Any] else { continue }
+            for case let variant as [String: Any] in list {
+                let w = declaredDimension(variant["width"])
+                let h = declaredDimension(variant["height"])
+                let bitrate = declaredInt(variant["videoBitrate"])
+                    ?? declaredInt(variant["avgBitrate"])
+                    ?? declaredInt(variant["size"])
+                    ?? 0
+                if let master = variant["masterUrl"] as? String,
+                   let url = URL(string: master),
+                   let valid = ShareLinkParser.validatedMediaURL(url),
+                   !valid.path.lowercased().hasSuffix(".m3u8") {
+                    variants.append(Variant(url: valid, width: w, height: h, bitrate: bitrate, isBackup: false))
+                }
+                if let backups = variant["backupUrls"] as? [String] {
+                    for raw in backups {
+                        guard let url = URL(string: raw),
+                              let valid = ShareLinkParser.validatedMediaURL(url),
+                              !valid.path.lowercased().hasSuffix(".m3u8") else { continue }
+                        variants.append(Variant(url: valid, width: w, height: h, bitrate: bitrate, isBackup: true))
+                    }
+                }
+            }
+        }
+        variants.sort {
+            let lhsPixels = Int64($0.width) * Int64($0.height)
+            let rhsPixels = Int64($1.width) * Int64($1.height)
+            if lhsPixels != rhsPixels { return lhsPixels > rhsPixels }
+            if $0.bitrate != $1.bitrate { return $0.bitrate > $1.bitrate }
+            if $0.isBackup != $1.isBackup { return !$0.isBackup }
+            return $0.url.absoluteString < $1.url.absoluteString
+        }
+        var seen: Set<URL> = []
+        var result: [MediaCandidate] = []
+        for (rank, v) in variants.enumerated() where seen.insert(v.url).inserted {
+            result.append(MediaCandidate(url: v.url, declaredWidth: v.width, declaredHeight: v.height,
+                                         qualityRank: 500_000_000 - rank))
+        }
+        return result
     }
 
     private static func normalImageURL(from image: [String: Any]) -> String? {

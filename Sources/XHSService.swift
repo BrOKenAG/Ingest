@@ -34,13 +34,24 @@ enum XHSService {
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
         let baseTitle = sanitizeFilename(parsedNote.title, fallback: "xhs-\(parsedNote.noteID)")
-        let total = max(1, parsedNote.media.count)
+        let itemCount = max(1, parsedNote.media.count)
+        let totalUnits = max(1, parsedNote.media.reduce(0) { $0 + 1 + ($1.liveVideoCandidates.isEmpty ? 0 : 1) })
+        var completedUnits = 0
         for (index, item) in parsedNote.media.enumerated() {
             try Task.checkCancellation()
-            let fileBase = total == 1 ? baseTitle : "\(baseTitle)-\(index + 1)"
-            try await downloadItem(item, baseName: fileBase, into: outDir) { itemProgress in
-                let overall = (Double(index) + itemProgress) / Double(total)
-                onProgress(min(1, max(0, overall)))
+            let fileBase = itemCount == 1 ? baseTitle : "\(baseTitle)-\(index + 1)"
+            let currentDone = completedUnits
+            try await downloadCandidates(item.candidates, kind: item.kind, baseName: fileBase, into: outDir) { p in
+                onProgress(min(1, max(0, (Double(currentDone) + p) / Double(totalUnits))))
+            }
+            completedUnits += 1
+            if !item.liveVideoCandidates.isEmpty {
+                try Task.checkCancellation()
+                let liveDone = completedUnits
+                try await downloadCandidates(item.liveVideoCandidates, kind: .video, baseName: fileBase, into: outDir) { p in
+                    onProgress(min(1, max(0, (Double(liveDone) + p) / Double(totalUnits))))
+                }
+                completedUnits += 1
             }
         }
         onProgress(1)
@@ -157,10 +168,11 @@ enum XHSService {
         }
     }
 
-    private static func downloadItem(_ item: MediaItem, baseName: String, into directory: URL,
-                                     onProgress: @escaping @Sendable (Double) -> Void) async throws {
+    private static func downloadCandidates(_ candidates: [MediaCandidate], kind: MediaKind,
+                                           baseName: String, into directory: URL,
+                                           onProgress: @escaping @Sendable (Double) -> Void) async throws {
         var lastError: Error = EngineError("小红书媒体下载失败")
-        for candidate in item.candidates {
+        for candidate in candidates {
             try Task.checkCancellation()
             do {
                 var request = URLRequest(url: candidate.url)
@@ -175,7 +187,7 @@ enum XHSService {
                 if contentType.contains("text/html") || contentType.contains("application/json") {
                     continue
                 }
-                let ext = fileExtension(for: item.kind, contentType: contentType, url: candidate.url)
+                let ext = fileExtension(for: kind, contentType: contentType, url: candidate.url)
                 let destination = directory.appendingPathComponent(baseName).appendingPathExtension(ext)
                 let temp = directory.appendingPathComponent(".part-" + UUID().uuidString)
                 FileManager.default.createFile(atPath: temp.path, contents: nil)
@@ -241,7 +253,9 @@ enum XHSService {
     }
 
     private static func fileExtension(for kind: MediaKind, contentType: String, url: URL) -> String {
-        if kind == .video { return "mp4" }
+        if kind == .video {
+            return (contentType.contains("quicktime") || url.pathExtension.lowercased() == "mov") ? "mov" : "mp4"
+        }
         if contentType.contains("webp") { return "webp" }
         if contentType.contains("png") { return "png" }
         if contentType.contains("heic") { return "heic" }

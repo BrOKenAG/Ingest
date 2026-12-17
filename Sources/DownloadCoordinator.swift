@@ -167,17 +167,32 @@ final class DownloadCoordinator: ObservableObject {
             try await verify(file, ffmpeg: ffmpeg, requireAudio: VideoDownload.requiresAudio(job.platform))
         }
         try Task.checkCancellation()
-        var saved: [URL] = []
+        // 按去扩展名分组，保证动态照片（同 stem 的 .jpg + .mp4/.mov）在重名时同步追加相同后缀。
+        var stemOrder: [String] = []
+        var stemGroups: [String: [URL]] = [:]
         for file in files {
-            var destination = directory.appendingPathComponent(file.lastPathComponent)
+            let stem = file.deletingPathExtension().lastPathComponent
+            if stemGroups[stem] == nil { stemOrder.append(stem) }
+            stemGroups[stem, default: []].append(file)
+        }
+        var saved: [URL] = []
+        for stem in stemOrder {
+            guard let group = stemGroups[stem] else { continue }
+            var resolvedStem = stem
             var n = 1
-            while fm.fileExists(atPath: destination.path) {
-                destination = directory.appendingPathComponent("\(file.deletingPathExtension().lastPathComponent)-\(n)")
-                    .appendingPathExtension(file.pathExtension)
+            while group.contains(where: {
+                fm.fileExists(atPath: directory.appendingPathComponent(resolvedStem)
+                    .appendingPathExtension($0.pathExtension).path)
+            }) {
+                resolvedStem = "\(stem)-\(n)"
                 n += 1
             }
-            try fm.moveItem(at: file, to: destination)
-            saved.append(destination)
+            for file in group {
+                let destination = directory.appendingPathComponent(resolvedStem)
+                    .appendingPathExtension(file.pathExtension)
+                try fm.moveItem(at: file, to: destination)
+                saved.append(destination)
+            }
         }
         return (saved, notice)
     }
