@@ -6,7 +6,7 @@ macOS 13 及以上的 SwiftUI 下载工具。用 Xcode 26 打开 HDGet.xcodeproj
 
 ## 客户端更新和打包
 
-从「Ingest → 检查更新…」或「设置 → 通用」检查正式版，可选启动时检查。应用通过原生 `URLSession` 直接读取公开仅发布仓库 [Ingest-releases](https://github.com/BrOKenAG/Ingest-releases/releases)（无需安装 `gh` 或登录 GitHub，自动继承 macOS 系统代理）。下载及重启均需确认，任务和引擎安装结束后才能替换。源码继续保留在私有仓库 `BrOKenAG/Ingest`。
+从「Ingest → 检查更新…」或「设置 → 通用」检查正式版，可选启动时检查。应用通过原生 `URLSession` 优先访问自有 Cloudflare Worker 边缘缓存节点 `https://ingest.bka0313.ccwu.cc`（源码见 `Scripts/ingest-releases-worker.js`，5 分钟元数据缓存 / 24 小时安装包缓存），不可达时自动回退至公开仅发布仓库 [Ingest-releases](https://github.com/BrOKenAG/Ingest-releases/releases)（无需安装 `gh` 或登录 GitHub，自动继承 macOS 系统代理）。下载及重启均需确认，任务和引擎安装结束后才能替换。源码继续保留在私有仓库 `BrOKenAG/Ingest`。
 
 新版本从 HDGet.xcodeproj 的 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION` 取值，两者均需递增。按上级发行规范准备正式版。运行 `Scripts/build-dmg.sh <Release/Ingest.app> <输出目录>` 生成 `Ingest-X.Y.Z.dmg` 和 `SHA256SUMS.txt`。以仓库所有者 BrOKenAG 账号发布到 [Ingest-releases](https://github.com/BrOKenAG/Ingest-releases/releases)，标签使用 `vX.Y.Z`，保留历史资产。
 

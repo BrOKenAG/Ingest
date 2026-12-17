@@ -1,5 +1,12 @@
 # 变更记录
 
+## v1.2.3 (2026-12-17)
+
+- 应用内更新接入自有 Cloudflare Worker 边缘缓存节点 `https://ingest.bka0313.ccwu.cc`（仅白名单放行 `Ingest` 发行元数据与安装包；元数据 5 分钟缓存且含 302 + `SHA256SUMS.txt` 限流兜底，安装包 24 小时缓存），优化国内直连访问并避免匿名 GitHub API 限流。
+- 镜像节点不可达或失败时自动回退至 GitHub 官方 `BrOKenAG/Ingest-releases`，仍严格校验发布者 ID、文件大小、SHA-256、包标识与 Build。
+- 应用内更新下载改为流式写入并实时显示下载百分比进度。
+- 在 `Scripts/ingest-releases-worker.js` 归档 Worker 源码。
+
 ## v1.2.2 (2026-12-17)
 
 - 任务栏弹出小窗顶栏新增快速打开下载目标文件夹入口（显示当前目录名并带完整路径提示）。

@@ -4,9 +4,11 @@ import Foundation
 
 // The project publishes stable vX.Y.Z tags to a public release-only GitHub repository.
 // Source code stays in the private repository; no token is embedded in the app.
+// Requests prefer the owner's Cloudflare Worker edge cache and fall back to GitHub directly.
 struct AppUpdate {
     static let repository = "BrOKenAG/Ingest-releases"
     static let releasesURL = URL(string: "https://github.com/\(repository)/releases/latest")!
+    private static let mirrorBase = "https://ingest.bka0313.ccwu.cc"
     private static let apiBase = "https://api.github.com/repos/\(repository)/releases"
     private static let publisherID = 43163310
     private static let session: URLSession = {
@@ -61,9 +63,10 @@ struct AppUpdate {
         return AppUpdate(version: latest, assetID: asset.id, digest: digest, size: asset.size)
     }
 
-    private static func request(_ endpoint: String, accept: String) -> URLRequest {
-        var req = URLRequest(url: URL(string: "\(apiBase)/\(endpoint)")!)
-        req.setValue(accept, forHTTPHeaderField: "Accept")
+    private static func request(url: URL, accept: String? = nil, timeout: TimeInterval = 30) -> URLRequest {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        if let accept { req.setValue(accept, forHTTPHeaderField: "Accept") }
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("Ingest", forHTTPHeaderField: "User-Agent")
         return req
@@ -86,69 +89,114 @@ struct AppUpdate {
         case 404:
             return EngineError("未找到可用的正式版本，请稍后再试。")
         default:
-            return EngineError("获取 GitHub 更新失败（HTTP \(status)），请检查网络后重试。")
+            return EngineError("获取更新失败（HTTP \(status)），请检查网络后重试。")
         }
     }
 
-    private static func fetch(_ endpoint: String) async throws -> Data {
-        let req = request(endpoint, accept: "application/vnd.github+json")
-        for attempt in 0...2 {
-            if attempt > 0 {
-                try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
-            }
-            do {
-                let (data, response) = try await session.data(for: req)
-                guard let http = response as? HTTPURLResponse else {
-                    throw EngineError("获取 GitHub 更新失败，请检查网络后重试。")
+    private static func fetchLatest() async throws -> Data {
+        let sources: [(url: URL, timeout: TimeInterval)] = [
+            (URL(string: "\(mirrorBase)/latest")!, 15),
+            (URL(string: "\(apiBase)/latest")!, 30),
+        ]
+        var lastError: Error = EngineError("连接更新服务器超时，请稍后重试。")
+        for (sourceIndex, source) in sources.enumerated() {
+            let req = request(url: source.url, accept: "application/vnd.github+json", timeout: source.timeout)
+            let attempts = sourceIndex == 0 ? 1 : 2
+            for attempt in 0..<attempts {
+                if attempt > 0 {
+                    try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
                 }
-                if http.statusCode == 200 { return data }
-                if (500...599).contains(http.statusCode), attempt < 2 { continue }
-                throw httpError(http.statusCode)
-            } catch let error as EngineError {
-                throw error
-            } catch {
-                if isTransient(error), attempt < 2 { continue }
-                throw EngineError("连接 GitHub 超时或网络异常，请稍后重试。")
+                do {
+                    let (data, response) = try await session.data(for: req)
+                    guard let http = response as? HTTPURLResponse else {
+                        lastError = EngineError("获取更新失败，请检查网络后重试。")
+                        break
+                    }
+                    if http.statusCode == 200 { return data }
+                    lastError = httpError(http.statusCode)
+                    if (500...599).contains(http.statusCode), attempt + 1 < attempts { continue }
+                    break
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    lastError = EngineError("连接更新服务器超时或网络异常，请稍后重试。")
+                    if isTransient(error), attempt + 1 < attempts { continue }
+                    break
+                }
             }
         }
-        throw EngineError("连接 GitHub 超时，请稍后重试。")
+        throw lastError
     }
 
     static func check(current: String) async throws -> AppUpdate? {
-        let data = try await fetch("latest")
+        let data = try await fetchLatest()
         return try available(in: data, current: current)
     }
 
-    func download(in folder: URL) async throws -> URL {
+    func download(in folder: URL, onProgress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         let image = folder.appendingPathComponent(filename)
-        var req = URLRequest(url: URL(string: "https://github.com/\(Self.repository)/releases/download/v\(version)/\(filename)")!)
-        req.setValue("Ingest", forHTTPHeaderField: "User-Agent")
+        let urls = [
+            URL(string: "\(Self.mirrorBase)/download/v\(version)/\(filename)")!,
+            URL(string: "https://github.com/\(Self.repository)/releases/download/v\(version)/\(filename)")!,
+        ]
         let fm = FileManager.default
-        for attempt in 0...2 {
-            if attempt > 0 {
-                try await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
-            }
+        var lastError: Error = EngineError("下载更新超时，请稍后重试。")
+
+        for sourceURL in urls {
+            let req = Self.request(url: sourceURL, timeout: 45)
+            let temp = folder.appendingPathComponent(".part-" + UUID().uuidString)
             do {
-                let (tempURL, response) = try await Self.session.download(for: req)
-                defer { try? fm.removeItem(at: tempURL) }
+                let (bytes, response) = try await Self.session.bytes(for: req)
                 guard let http = response as? HTTPURLResponse else {
-                    throw EngineError("下载更新失败，请检查网络后重试。")
+                    lastError = EngineError("下载更新失败，请检查网络后重试。")
+                    continue
                 }
-                if http.statusCode == 200 {
-                    if fm.fileExists(atPath: image.path) { try fm.removeItem(at: image) }
-                    try fm.moveItem(at: tempURL, to: image)
-                    return image
+                guard http.statusCode == 200 else {
+                    lastError = Self.httpError(http.statusCode)
+                    continue
                 }
-                if (500...599).contains(http.statusCode), attempt < 2 { continue }
-                throw Self.httpError(http.statusCode)
+                fm.createFile(atPath: temp.path, contents: nil)
+                let handle = try FileHandle(forWritingTo: temp)
+                let expected = http.expectedContentLength > 0 ? http.expectedContentLength : Int64(size)
+                var received: Int64 = 0
+                var buffer = Data()
+                buffer.reserveCapacity(65_536)
+                do {
+                    for try await byte in bytes {
+                        try Task.checkCancellation()
+                        buffer.append(byte)
+                        received += 1
+                        if buffer.count >= 65_536 {
+                            try handle.write(contentsOf: buffer)
+                            buffer.removeAll(keepingCapacity: true)
+                            if expected > 0 {
+                                onProgress(min(0.99, max(0, Double(received) / Double(expected))))
+                            }
+                        }
+                    }
+                    if !buffer.isEmpty { try handle.write(contentsOf: buffer) }
+                    try handle.close()
+                } catch {
+                    try? handle.close()
+                    try? fm.removeItem(at: temp)
+                    throw error
+                }
+                if fm.fileExists(atPath: image.path) { try fm.removeItem(at: image) }
+                try fm.moveItem(at: temp, to: image)
+                onProgress(1)
+                return image
+            } catch is CancellationError {
+                try? fm.removeItem(at: temp)
+                throw CancellationError()
             } catch let error as EngineError {
-                throw error
+                try? fm.removeItem(at: temp)
+                lastError = error
             } catch {
-                if Self.isTransient(error), attempt < 2 { continue }
-                throw EngineError("下载更新超时或网络异常，请稍后重试。")
+                try? fm.removeItem(at: temp)
+                lastError = EngineError("下载更新超时或网络异常，请稍后重试。")
             }
         }
-        throw EngineError("下载更新超时，请稍后重试。")
+        throw lastError
     }
 
     func verify(_ image: URL) throws {
@@ -290,7 +338,12 @@ final class AppUpdater: ObservableObject {
         }
         do {
             status = "正在下载 Ingest \(update.version)…"
-            let image = try await update.download(in: work)
+            let image = try await update.download(in: work) { [weak self] progress in
+                let pct = Int((progress * 100).rounded())
+                Task { @MainActor [weak self] in
+                    self?.status = "正在下载 Ingest \(update.version)… \(pct)%"
+                }
+            }
             status = "正在校验安装包…"
             let app = try await update.prepare(image: image, in: work, currentBuild: currentBuild)
             guard !queue.busy, engines.busy == nil, !queue.tasks.contains(where: { $0.state == .queued }) else {
