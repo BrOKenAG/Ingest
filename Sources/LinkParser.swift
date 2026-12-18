@@ -11,10 +11,21 @@ enum LinkParser {
         }
         var seen = Set<String>()
         let range = NSRange(text.startIndex..., in: text)
-        return detector.matches(in: text, range: range).compactMap { match in
+        let matches = detector.matches(in: text, range: range)
+        return matches.enumerated().compactMap { index, match in
             guard let url = match.url, let scheme = url.scheme?.lowercased(),
                   scheme == "http" || scheme == "https", url.host != nil else { return nil }
-            let link = videoLink(url) ?? url.absoluteString
+            var link = videoLink(url) ?? url.absoluteString
+            if platform(for: link).isDrive, var parts = URLComponents(string: link),
+               !(parts.queryItems ?? []).contains(where: { ["pwd", "passcode"].contains($0.name) }) {
+                let start = NSMaxRange(match.range)
+                let end = index + 1 < matches.count ? matches[index + 1].range.location : range.length
+                let tail = (text as NSString).substring(with: NSRange(location: start, length: end - start))
+                if let code = tail.firstMatch(of: #/(?:提取码|访问码|密码)\s*[:：]?\s*([a-zA-Z0-9]{4,8})(?![a-zA-Z0-9])/#) {
+                    parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "pwd", value: String(code.1))]
+                    link = parts.string ?? link
+                }
+            }
             return seen.insert(link).inserted ? link : nil
         }
     }

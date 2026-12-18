@@ -15,12 +15,14 @@
 		1C000000000000000000000006 /* ProcessUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000006 /* ProcessUtil.swift */; };
 		1C000000000000000000000008 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000008 /* AppSettings.swift */; };
 		1C000000000000000000000009 /* EngineManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000009 /* EngineManager.swift */; };
+		1C0000000000000000000000F2 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000000F2 /* Diagnostics.swift */; };
 		1C000000000000000000000010 /* DouKService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000010 /* DouKService.swift */; };
 		1C000000000000000000000011 /* DownloadCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000011 /* DownloadCoordinator.swift */; };
 		1C000000000000000000000012 /* DouyinPageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000012 /* DouyinPageParser.swift */; };
 		1C000000000000000000000013 /* DouyinWebResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000013 /* DouyinWebResolver.swift */; };
 		1C000000000000000000000014 /* XHSPageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000014 /* XHSPageParser.swift */; };
 		1C000000000000000000000015 /* XHSService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000015 /* XHSService.swift */; };
+		1C0000000000000000000000F1 /* DriveShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000000F1 /* DriveShare.swift */; };
 		1C000000000000000000000016 /* AppUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000016 /* AppUpdate.swift */; };
 		1C000000000000000000000017 /* CookieLoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000017 /* CookieLoginSheet.swift */; };
 		1C000000000000000000000018 /* PlatformIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B000000000000000000000018 /* PlatformIcon.swift */; };
@@ -36,12 +38,14 @@
 		1B000000000000000000000006 /* ProcessUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessUtil.swift; sourceTree = "<group>"; };
 		1B000000000000000000000008 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		1B000000000000000000000009 /* EngineManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineManager.swift; sourceTree = "<group>"; };
+		1B0000000000000000000000F2 /* Diagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostics.swift; sourceTree = "<group>"; };
 		1B000000000000000000000010 /* DouKService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouKService.swift; sourceTree = "<group>"; };
 		1B000000000000000000000011 /* DownloadCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadCoordinator.swift; sourceTree = "<group>"; };
 		1B000000000000000000000012 /* DouyinPageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinPageParser.swift; sourceTree = "<group>"; };
 		1B000000000000000000000013 /* DouyinWebResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinWebResolver.swift; sourceTree = "<group>"; };
 		1B000000000000000000000014 /* XHSPageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XHSPageParser.swift; sourceTree = "<group>"; };
 		1B000000000000000000000015 /* XHSService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XHSService.swift; sourceTree = "<group>"; };
+		1B0000000000000000000000F1 /* DriveShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveShare.swift; sourceTree = "<group>"; };
 		1B000000000000000000000016 /* AppUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdate.swift; sourceTree = "<group>"; };
 		1B000000000000000000000017 /* CookieLoginSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookieLoginSheet.swift; sourceTree = "<group>"; };
 		1B000000000000000000000018 /* PlatformIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformIcon.swift; sourceTree = "<group>"; };
@@ -81,12 +85,14 @@
 				1B000000000000000000000006 /* ProcessUtil.swift */,
 				1B000000000000000000000008 /* AppSettings.swift */,
 				1B000000000000000000000009 /* EngineManager.swift */,
+				1B0000000000000000000000F2 /* Diagnostics.swift */,
 				1B000000000000000000000010 /* DouKService.swift */,
 				1B000000000000000000000011 /* DownloadCoordinator.swift */,
 				1B000000000000000000000012 /* DouyinPageParser.swift */,
 				1B000000000000000000000013 /* DouyinWebResolver.swift */,
 				1B000000000000000000000014 /* XHSPageParser.swift */,
 				1B000000000000000000000015 /* XHSService.swift */,
+				1B0000000000000000000000F1 /* DriveShare.swift */,
 				1B000000000000000000000016 /* AppUpdate.swift */,
 				1B000000000000000000000017 /* CookieLoginSheet.swift */,
 				1B000000000000000000000018 /* PlatformIcon.swift */,
@@ -180,12 +186,14 @@
 				1C000000000000000000000006 /* ProcessUtil.swift in Sources */,
 				1C000000000000000000000008 /* AppSettings.swift in Sources */,
 				1C000000000000000000000009 /* EngineManager.swift in Sources */,
+				1C0000000000000000000000F2 /* Diagnostics.swift in Sources */,
 				1C000000000000000000000010 /* DouKService.swift in Sources */,
 				1C000000000000000000000011 /* DownloadCoordinator.swift in Sources */,
 				1C000000000000000000000012 /* DouyinPageParser.swift in Sources */,
 				1C000000000000000000000013 /* DouyinWebResolver.swift in Sources */,
 				1C000000000000000000000014 /* XHSPageParser.swift in Sources */,
 				1C000000000000000000000015 /* XHSService.swift in Sources */,
+				1C0000000000000000000000F1 /* DriveShare.swift in Sources */,
 				1C000000000000000000000016 /* AppUpdate.swift in Sources */,
 				1C000000000000000000000017 /* CookieLoginSheet.swift in Sources */,
 				1C000000000000000000000018 /* PlatformIcon.swift in Sources */,
@@ -239,7 +247,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ingest;
@@ -249,7 +257,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2.3;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.rickyo.HDGet;
 				PRODUCT_NAME = Ingest;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -264,7 +272,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Ingest;
@@ -274,7 +282,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.2.3;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.rickyo.HDGet;
 				PRODUCT_NAME = Ingest;
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -57,9 +57,9 @@ struct CookieLoginSheet: View {
                 Button("取消") { dismiss() }
                     .buttonStyle(IngestButtonStyle(subtle: true, height: 26, horizontalPadding: 10, fontSize: 11))
 
-                Button("保存 Cookie") { save() }
+                Button(platform == .alipan ? "授权本次会话" : "保存 Cookie") { save() }
                     .buttonStyle(IngestButtonStyle(prominent: true, height: 26, horizontalPadding: 10, fontSize: 11))
-                    .disabled(session.cookieCount == 0)
+                    .disabled(platform != .alipan && session.cookieCount == 0)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -91,6 +91,22 @@ struct CookieLoginSheet: View {
 
     private func save() {
         Task {
+            if platform == .alipan {
+                do {
+                    let script = """
+                    (() => {
+                      if (!['https://www.alipan.com', 'https://www.aliyundrive.com'].includes(location.origin)) return '';
+                      return JSON.parse(localStorage.getItem('token') || '{}').access_token || '';
+                    })()
+                    """
+                    guard let token = try await session.webView.evaluateJavaScript(script) as? String,
+                          !token.isEmpty else { throw EngineError("请先完成阿里云盘登录") }
+                    settings.aliAccessToken = token
+                    settings.cookieNotice = "阿里云盘已授权，退出应用后失效"
+                    dismiss()
+                } catch { saveError = error.localizedDescription }
+                return
+            }
             let formatted = await session.exportFormattedCookies()
             guard !formatted.isEmpty else {
                 saveError = "未读取到有效 Cookie"

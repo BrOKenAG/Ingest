@@ -16,7 +16,10 @@ enum Platform: String, Identifiable, CaseIterable {
     case weibo
     case xigua
     case wikimedia
+    case quark, baidu, alipan
     case generic
+
+    var isDrive: Bool { self == .quark || self == .baidu || self == .alipan }
 
     var id: String { rawValue }
 
@@ -37,6 +40,9 @@ enum Platform: String, Identifiable, CaseIterable {
         case .weibo: return "微博"
         case .xigua: return "西瓜视频"
         case .wikimedia: return "维基共享资源"
+        case .quark: return "夸克网盘"
+        case .baidu: return "百度网盘"
+        case .alipan: return "阿里云盘"
         case .generic: return "网页"
         }
     }
@@ -59,11 +65,14 @@ enum Platform: String, Identifiable, CaseIterable {
         case .weibo: return ["weibo.com", "weibo.cn"]
         case .xigua: return ["ixigua.com"]
         case .wikimedia: return ["commons.wikimedia.org"]
+        case .quark: return ["pan.quark.cn", "quark.cn", "drive-pc.quark.cn"]
+        case .baidu: return ["pan.baidu.com", "baidu.com"]
+        case .alipan: return [] // 仅使用内存中的登录会话
         case .generic: return []
         }
     }
 
-    var usesHeaderCookie: Bool { self == .douyin || self == .xiaohongshu }
+    var usesHeaderCookie: Bool { isDrive || self == .douyin || self == .xiaohongshu }
 
     var loginURL: URL? {
         let raw: String
@@ -83,6 +92,9 @@ enum Platform: String, Identifiable, CaseIterable {
         case .weibo: raw = "https://weibo.com/newlogin"
         case .xigua: raw = "https://www.ixigua.com/"
         case .wikimedia: raw = "https://commons.wikimedia.org/w/index.php?title=Special:UserLogin"
+        case .quark: raw = "https://pan.quark.cn/"
+        case .baidu: raw = "https://pan.baidu.com/"
+        case .alipan: raw = "https://www.alipan.com/"
         case .generic: return nil
         }
         return URL(string: raw)
@@ -99,6 +111,9 @@ enum Platform: String, Identifiable, CaseIterable {
         case .twitter: return cookieDomains + ["t.co"]
         case .facebook: return cookieDomains + ["fb.watch", "fb.com"]
         case .dailymotion: return cookieDomains + ["dai.ly"]
+        case .alipan: return ["alipan.com", "aliyundrive.com"]
+        case .baidu: return ["pan.baidu.com", "yun.baidu.com"]
+        case .quark: return ["pan.quark.cn"]
         default: return cookieDomains
         }
     }

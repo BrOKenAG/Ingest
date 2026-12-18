@@ -11,6 +11,7 @@ final class AppSettings: ObservableObject {
     }
     @Published var quality: Quality = .highest
     @Published private var cookies: [String: String] = [:]
+    @Published var aliAccessToken: String?
     @Published var cookieError: String?
     @Published var cookieNotice: String?
     private let defaults: UserDefaults
@@ -41,6 +42,10 @@ final class AppSettings: ObservableObject {
             guard response == .OK, let url = panel.url else { return }
             DispatchQueue.main.async { self?.downloadDirectory = url }
         }
+    }
+
+    func isConnected(_ platform: Platform) -> Bool {
+        platform == .alipan ? aliAccessToken != nil : !cookie(for: platform).isEmpty
     }
 
     func cookie(for platform: Platform) -> String {
@@ -256,13 +261,21 @@ final class AppSettings: ObservableObject {
         return tokens
     }
 
+    private nonisolated static func acceptsCookieHost(_ host: String, domains: [String]) -> Bool {
+        // 网盘登录信息会转换成请求头，不能混入同一主域下其他产品的 Cookie。
+        if domains == Platform.baidu.cookieDomains || domains == Platform.quark.cookieDomains {
+            return domains.contains(host)
+        }
+        return domains.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     nonisolated static func matchingCookies(_ cookies: [HTTPCookie], domains: [String], now: Date = Date()) -> [HTTPCookie] {
         guard !domains.isEmpty else { return [] }
         return cookies.filter { cookie in
             guard !cookie.name.isEmpty else { return false }
             if let expires = cookie.expiresDate, expires <= now { return false }
             let host = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-            return domains.contains { host == $0 || host.hasSuffix("." + $0) }
+            return acceptsCookieHost(host, domains: domains)
         }.sorted { lhs, rhs in
             if lhs.domain != rhs.domain { return lhs.domain < rhs.domain }
             if lhs.path != rhs.path { return lhs.path < rhs.path }
@@ -322,7 +335,7 @@ final class AppSettings: ObservableObject {
             guard parts.count == 7, !parts[5].isEmpty else { return nil }
             let host = parts[0].replacingOccurrences(of: "#HttpOnly_", with: "")
                 .trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-            guard domains.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return nil }
+            guard acceptsCookieHost(host, domains: domains) else { return nil }
             return asHeader ? "\(parts[5])=\(parts[6])" : line
         }
         guard !entries.isEmpty else { return "" }

@@ -1,5 +1,11 @@
 # 变更记录
 
+## v1.3.0 (2026-12-18)
+
+- 新增实验性网盘分享下载支持：可粘贴夸克、百度或阿里云盘 `/s/` 分享链接（支持附带提取码），单文件直接下载，多文件可浏览文件夹并选择单个文件；下载后校验字节数，重名自动编号。需登录时可在「设置 → 网站」连接对应网盘（阿里云盘授权仅当前应用会话有效）；不支持自动转存。
+- 新增应用内诊断日志功能：点击主窗口版本号或「… → 诊断日志」可预览、复制或清空本次运行最近 200 条记录（仅含应用与系统版本、时间、平台、随机任务短标识、事件类型及数字状态码，不含原始错误文本、文件名、链接或登录凭证，退出不保留）。点击「发送日志」可通过 HTTPS 经独立 Cloudflare Worker（`Scripts/diagnostics.mjs` / `Scripts/diagnostics.jsonc`）发送至开发者分类邮箱 `rickyo.13ag+Ingest@gmail.com`，无需本机邮件客户端。
+- 补充 `Tests/DiagnosticsCheck.swift`、`Tests/DriveShareCheck.swift` 与 `Tests/diagnostics.mjs` 单元测试，并将 `.wrangler/` 加入 `.gitignore`。
+
 ## v1.2.3 (2026-12-17)
 
 - 应用内更新接入自有 Cloudflare Worker 边缘缓存节点 `https://ingest.bka0313.ccwu.cc`（仅白名单放行 `Ingest` 发行元数据与安装包；元数据 5 分钟缓存且含 302 + `SHA256SUMS.txt` 限流兜底，安装包 24 小时缓存），优化国内直连访问并避免匿名 GitHub API 限流。

@@ -4,6 +4,16 @@ macOS 13 及以上的 SwiftUI 下载工具。用 Xcode 26 打开 HDGet.xcodeproj
 
 抖音和小红书使用原生解析。B 站、YouTube、微博、西瓜视频、TikTok、X / Twitter、Instagram、Pinterest、Facebook、Vimeo、Twitch、Dailymotion 和维基共享资源使用 yt-dlp，其他链接也会交给引擎尝试。可用性取决于具体页面、账号、地区和引擎版本。需要登录时，在「设置 → 网站」为对应网站导入 cookies.txt。通用网页不使用已导入的 Cookie。
 
+## 网盘分享（实验性）
+
+粘贴夸克、百度或阿里云盘的 `/s/` 分享链接，可附带提取码。单文件直接尝试下载，多文件可进入文件夹并选择一个文件。下载后核对字节数，重名自动编号。需要登录时在「设置 → 网站」连接对应网盘后重试。阿里云盘授权仅在当前应用会话中有效。受限分享或要求转存的文件可能无法直接下载，应用不会自动转存。
+
+## 诊断日志
+
+点击主窗口版本号或「… → 诊断日志」预览、复制或清空本次运行最近 200 条记录。日志只记录应用和系统版本、时间、平台、随机任务短标识、事件类型及数字状态码，不包含原始错误文本、文件名、链接或登录凭证。退出后不保留。只有点击「发送日志」才通过 HTTPS 将预览内容发往开发者邮箱，无需本机邮件客户端。显示「邮件服务已接收」表示中转服务已提交邮件，不能确认收件箱送达。
+
+独立 Worker 配置见 `Scripts/diagnostics.jsonc`。上线前需在 Cloudflare 配置发件子域并验证固定收件人。用 `node Tests/diagnostics.mjs` 验证格式限制、收件地址、限流和邮件异常，测试不会发送真实邮件。调整事件类型时同步修改客户端与服务端允许列表。
+
 ## 客户端更新和打包
 
 从「Ingest → 检查更新…」或「设置 → 通用」检查正式版，可选启动时检查。应用通过原生 `URLSession` 优先访问自有 Cloudflare Worker 边缘缓存节点 `https://ingest.bka0313.ccwu.cc`（源码见 `Scripts/ingest-releases-worker.js`，5 分钟元数据缓存 / 24 小时安装包缓存），不可达时自动回退至公开仅发布仓库 [Ingest-releases](https://github.com/BrOKenAG/Ingest-releases/releases)（无需安装 `gh` 或登录 GitHub，自动继承 macOS 系统代理）。下载及重启均需确认，任务和引擎安装结束后才能替换。源码继续保留在私有仓库 `BrOKenAG/Ingest`。

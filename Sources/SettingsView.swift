@@ -175,14 +175,14 @@ private struct SiteSettings: View {
     @State private var toastTask: Task<Void, Never>?
 
     private var platforms: [Platform] {
-        let supported = Platform.allCases.filter { !$0.cookieDomains.isEmpty }
-        let connected = supported.filter { !settings.cookie(for: $0).isEmpty }
-        let disconnected = supported.filter { settings.cookie(for: $0).isEmpty }
+        let supported = Platform.allCases.filter { $0.loginURL != nil }
+        let connected = supported.filter { settings.isConnected($0) }
+        let disconnected = supported.filter { !settings.isConnected($0) }
         return connected + disconnected
     }
 
     private var connectedCount: Int {
-        Platform.allCases.filter { !$0.cookieDomains.isEmpty && !settings.cookie(for: $0).isEmpty }.count
+        Platform.allCases.filter { $0.loginURL != nil && settings.isConnected($0) }.count
     }
 
     private var rows: [(Platform, Platform?)] {
@@ -338,7 +338,7 @@ private struct SiteGridCell: View {
     let platform: Platform
     let onLogin: () -> Void
 
-    private var hasCookie: Bool { !settings.cookie(for: platform).isEmpty }
+    private var hasCookie: Bool { settings.isConnected(platform) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -355,11 +355,16 @@ private struct SiteGridCell: View {
 
             if hasCookie {
                 IngestDot(color: IngestTheme.signalOk, size: 5)
-                    .help("已保存本地 Cookie")
+                    .help(platform == .alipan ? "本次会话已授权" : "已保存本地 Cookie")
             }
 
             Menu {
-                if hasCookie {
+                if platform == .alipan {
+                    Button("网页登录…", action: onLogin)
+                    if hasCookie {
+                        Button("移除授权", role: .destructive) { settings.aliAccessToken = nil }
+                    }
+                } else if hasCookie {
                     Button { onLogin() } label: {
                         Label("重新登录…", systemImage: "arrow.clockwise")
                     }

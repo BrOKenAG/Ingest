@@ -10,6 +10,7 @@ struct ContentView: View {
     @EnvironmentObject private var engines: EngineManager
     @EnvironmentObject private var router: SettingsRouter
     @State private var input = ""
+    @State private var showLog = false
     @FocusState private var inputFocused: Bool
 
     private var canSubmit: Bool {
@@ -36,6 +37,7 @@ struct ContentView: View {
         .background(WindowChromeConfigurator(title: "Ingest"))
         .background(SettingsOpenerBridge(router: router))
         .onAppear { inputFocused = true }
+        .sheet(isPresented: $showLog) { DiagnosticSheet() }
     }
 
     // MARK: Title Bar (Traffic-light aligned, 42pt)
@@ -82,10 +84,19 @@ struct ContentView: View {
 
             Spacer(minLength: 12)
 
+            Button { showLog = true } label: {
+                Text("v\(updater.version) (\(updater.build))")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(IngestTheme.inkSecondary)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help("查看诊断日志")
             engineIndicator
 
             Menu {
                 SettingsMenuItem()
+                Button("诊断日志…") { showLog = true }
                 Button("检查更新…") { updater.check(coordinator, engines: engines) }
                     .disabled(updater.busy)
             } label: {
@@ -924,7 +935,55 @@ extension Platform {
         case .weibo: return "微博"
         case .xigua: return "西瓜"
         case .wikimedia: return "WIKI"
+        case .quark: return "QUARK"
+        case .baidu: return "BD"
+        case .alipan: return "ALI"
         case .generic: return "WEB"
         }
+    }
+}
+
+private struct DiagnosticSheet: View {
+    @EnvironmentObject private var updater: AppUpdater
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var log = Diagnostics.shared
+
+    var body: some View {
+        let report = log.report(version: updater.version, build: updater.build)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("诊断日志").font(.headline)
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            ScrollView([.vertical, .horizontal]) {
+                Text(report)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(10)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(IngestTheme.surface, in: RoundedRectangle(cornerRadius: IngestTheme.radius))
+            Text("仅保留本次运行的最近 200 条记录。发送会将上方内容交给 Ingest 开发者。")
+                .font(.caption)
+                .foregroundStyle(IngestTheme.inkSecondary)
+            HStack {
+                Button("清空") { log.clear() }.disabled(log.sending || log.lines.isEmpty)
+                Button("复制") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(report, forType: .string)
+                }
+                Spacer()
+                Text(log.status).font(.caption)
+                Button("发送日志") {
+                    Task { await log.send(report) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(log.sending || log.lines.isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 590, height: 400)
+        .background(IngestTheme.canvas)
     }
 }

@@ -178,7 +178,7 @@ private struct MenuBarPopover: View {
                                 .font(.system(size: 10))
                                 .foregroundStyle(IngestTheme.inkMuted)
                         }
-                        Text(first)
+                        Text(LinkParser.platform(for: first).isDrive ? first.components(separatedBy: "?")[0] : first)
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(IngestTheme.ink)
                             .lineLimit(2)

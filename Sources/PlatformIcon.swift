@@ -64,7 +64,7 @@ struct PlatformIcon: View {
             Color(red: 1.0, green: 0.200, blue: 0.320) // #FF3352
         case .wikimedia:
             Color(red: 0.97, green: 0.975, blue: 0.985)
-        case .generic:
+        case .quark, .baidu, .alipan, .generic:
             Color.secondary.opacity(0.2)
         }
     }
@@ -176,6 +176,9 @@ struct PlatformIcon: View {
             WikimediaGlyph()
                 .frame(width: size * 0.64, height: size * 0.64)
 
+        case .quark, .baidu, .alipan:
+            Image(systemName: "icloud")
+                .font(.system(size: size * 0.55))
         case .generic:
             Image(systemName: "globe")
                 .font(.system(size: size * 0.5, weight: .medium))

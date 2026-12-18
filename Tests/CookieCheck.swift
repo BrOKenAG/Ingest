@@ -73,12 +73,17 @@ struct CookieCheck {
 
         // Login URL coverage
         for platform in Platform.allCases {
-            if platform.cookieDomains.isEmpty {
+            if platform == .alipan {
+                precondition(platform.cookieDomains.isEmpty && platform.loginURL?.host == "www.alipan.com")
+            } else if platform.cookieDomains.isEmpty {
                 precondition(platform.loginURL == nil)
             } else {
                 precondition(platform.loginURL?.scheme == "https")
             }
         }
+
+        let driveCookies = ".baidu.com\tTRUE\t/\tTRUE\t0\tBDUSS\ttest\nmail.baidu.com\tFALSE\t/\tTRUE\t0\tmail\tprivate"
+        precondition(AppSettings.filterCookieFile(driveCookies, domains: Platform.baidu.cookieDomains, asHeader: true) == "BDUSS=test")
 
         // cURL extraction & paste parsing
         let curlSingle = """

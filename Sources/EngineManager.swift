@@ -76,11 +76,14 @@ final class EngineManager: ObservableObject {
 
     func update(_ kind: EngineKind) async throws {
         guard busy == nil else { throw EngineError("正在安装其他引擎") }
+        Diagnostics.shared.record(.installing, engine: kind)
         busy = kind
         defer { busy = nil }
         do {
             try await install(kind)
+            Diagnostics.shared.record(.installed, engine: kind)
         } catch {
+            Diagnostics.shared.record(.failed, engine: kind, code: (error as NSError).code)
             status = Task.isCancelled ? "已取消安装" : error.localizedDescription
             throw error
         }

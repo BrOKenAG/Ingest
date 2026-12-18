@@ -58,7 +58,7 @@ struct LinkParserCheck {
         }
         precondition(Platform.generic.cookieDomains.isEmpty)
         for platform in Platform.allCases where platform != .generic {
-            guard let primary = platform.cookieDomains.first else { preconditionFailure(platform.label) }
+            guard let primary = platform.linkDomains.first else { preconditionFailure(platform.label) }
             precondition(!primary.hasPrefix("."))
             precondition(LinkParser.platform(for: "https://\(primary)/") == platform)
         }

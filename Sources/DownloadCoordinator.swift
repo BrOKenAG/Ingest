@@ -32,6 +32,7 @@ final class DownloadCoordinator: ObservableObject {
     private var current: Task<SavedMedia, Error>?
 
     init(engines: EngineManager, settings: AppSettings) {
+        Diagnostics.shared.record(.launch)
         self.engines = engines
         self.settings = settings
     }
@@ -51,8 +52,10 @@ final class DownloadCoordinator: ObservableObject {
         guard !fresh.isEmpty else { lastMessage = "已在队列中"; return }
         for link in fresh {
             var task = DownloadTask(source: link, platform: LinkParser.platform(for: link))
+            if task.platform.isDrive { task.title = task.platform.label }
             task.quality = quality
             tasks.append(task)
+            Diagnostics.shared.record(.queued, task: task)
         }
         Task { await drain() }
     }
@@ -61,6 +64,7 @@ final class DownloadCoordinator: ObservableObject {
         guard let index = tasks.firstIndex(where: { $0.id == id }), case .failed = tasks[index].state else { return }
         tasks[index].quality = quality
         tasks[index].state = .queued
+        Diagnostics.shared.record(.retry, task: tasks[index])
         Task { await drain() }
     }
 
@@ -68,7 +72,9 @@ final class DownloadCoordinator: ObservableObject {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         switch tasks[index].state {
         case .running: current?.cancel()
-        case .queued: tasks[index].state = .failed("已取消")
+        case .queued:
+            Diagnostics.shared.record(.cancelled, task: tasks[index])
+            tasks[index].state = .failed("已取消")
         default: break
         }
     }
@@ -99,6 +105,7 @@ final class DownloadCoordinator: ObservableObject {
         defer { busy = false }
         while let index = tasks.firstIndex(where: { $0.state == .queued }) {
             let job = tasks[index]
+            Diagnostics.shared.record(.started, task: job)
             tasks[index].state = .running(0)
             activity = ""
             let worker = Task { try await download(job) }
@@ -106,14 +113,23 @@ final class DownloadCoordinator: ObservableObject {
             let result = await worker.result
             current = nil
             activity = ""
-            guard let row = tasks.firstIndex(where: { $0.id == job.id }) else { continue }
+            guard let row = tasks.firstIndex(where: { $0.id == job.id }) else {
+                Diagnostics.shared.record(.cancelled, task: job)
+                continue
+            }
             switch result {
             case .success(let media):
+                Diagnostics.shared.record(.completed, task: job)
                 tasks[row].state = .done
                 tasks[row].fileURL = media.files.first
                 tasks[row].title = media.files[0].deletingPathExtension().lastPathComponent
                 lastMessage = "已保存 \(media.files.count) 个文件" + (media.notice.map { "，\($0)" } ?? "")
             case .failure(let error):
+                if worker.isCancelled || error is CancellationError {
+                    Diagnostics.shared.record(.cancelled, task: job)
+                } else {
+                    Diagnostics.shared.record(.failed, task: job, code: (error as NSError).code)
+                }
                 lastMessage = worker.isCancelled || error is CancellationError ? "已取消" : error.localizedDescription
                 tasks[row].state = .failed(lastMessage)
             }
@@ -129,6 +145,26 @@ final class DownloadCoordinator: ObservableObject {
             do { try fm.removeItem(at: stage) }
             catch { NSLog("清理下载临时目录失败 %@", error.localizedDescription) }
         }
+        if job.platform.isDrive {
+            Diagnostics.shared.record(.resolving, task: job)
+            activity = "解析分享"
+            let drive = try DriveShare(job, cookie: settings.cookie(for: job.platform),
+                                       aliAccessToken: job.platform == .alipan ? settings.aliAccessToken : nil)
+            let file = try await drive.resolve()
+            try Task.checkCancellation()
+            Diagnostics.shared.record(.downloading, task: job)
+            activity = "正在下载"
+            if let index = tasks.firstIndex(where: { $0.id == job.id }) { tasks[index].title = file.name }
+            let saved = try await drive.save(file, stage: stage, directory: directory) { fraction in
+                Task { @MainActor [weak self] in
+                    guard let self, let i = tasks.firstIndex(where: { $0.id == job.id }),
+                          case .running = tasks[i].state else { return }
+                    tasks[i].state = .running(fraction)
+                }
+            }
+            return ([saved], nil)
+        }
+        Diagnostics.shared.record(.downloading, task: job)
         let ffmpeg = try await engines.ensure(.ffmpeg).deletingLastPathComponent()
         var notice: String?
         switch job.platform {
@@ -155,6 +191,7 @@ final class DownloadCoordinator: ObservableObject {
                 activity = "正在校验"
             }
         }
+        Diagnostics.shared.record(.verifying, task: job)
         let media = [.douyin, .xiaohongshu].contains(job.platform) ? stage.appendingPathComponent("HDGet") : stage
         guard fm.fileExists(atPath: media.path) else { throw EngineError("未下载到媒体，请检查链接和 Cookie") }
         let files = try fm.contentsOfDirectory(at: media, includingPropertiesForKeys: [.isRegularFileKey])

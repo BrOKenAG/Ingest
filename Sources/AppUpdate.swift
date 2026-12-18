@@ -295,21 +295,25 @@ final class AppUpdater: ObservableObject {
             checkedAtLaunch = true
         }
         busy = true
+        Diagnostics.shared.record(.checking)
         status = "正在检查更新…"
         Task {
             defer { busy = false }
             var showErrors = !automatic
             do {
                 guard let update = try await AppUpdate.check(current: version) else {
+                    Diagnostics.shared.record(.current)
                     status = "已是最新版本"
                     if !automatic { alert("Ingest \(version) 已是最新版本") }
                     return
                 }
+                Diagnostics.shared.record(.available)
                 status = "发现新版本 \(update.version)"
                 guard alert(status, "将从 \(AppUpdate.repository) 下载 DMG 并校验。此版本未使用开发者证书签名。", action: "下载更新") else { return }
                 showErrors = true
                 if try await install(update, queue: queue, engines: engines) { NSApp.terminate(nil) }
             } catch {
+                Diagnostics.shared.record(.failed, code: (error as NSError).code)
                 status = error.localizedDescription
                 if showErrors {
                     if alert("更新失败", status, action: "查看发布页") {
