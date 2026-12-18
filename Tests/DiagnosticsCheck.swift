@@ -25,7 +25,7 @@ private final class Relay: URLProtocol {
         let report = log.report(version: "1.2.3", build: "8")
         precondition(log.lines.count == 200 && !report.contains("private") && !report.contains("launch"))
         precondition(report.contains("Ingest 1.2.3 (8)") && report.contains("loginRequired 31001"))
-        for (status, expected) in [(202, "已接收"), (429, "过于频繁"), (502, "失败")] {
+        for (status, expected) in [(202, "已提交，未确认送达"), (429, "过于频繁"), (502, "失败")] {
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [Relay.self]
             config.httpAdditionalHeaders = ["TestStatus": String(status)]

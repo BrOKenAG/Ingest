@@ -150,19 +150,19 @@ final class DownloadCoordinator: ObservableObject {
             activity = "解析分享"
             let drive = try DriveShare(job, cookie: settings.cookie(for: job.platform),
                                        aliAccessToken: job.platform == .alipan ? settings.aliAccessToken : nil)
-            let file = try await drive.resolve()
-            try Task.checkCancellation()
-            Diagnostics.shared.record(.downloading, task: job)
-            activity = "正在下载"
-            if let index = tasks.firstIndex(where: { $0.id == job.id }) { tasks[index].title = file.name }
-            let saved = try await drive.save(file, stage: stage, directory: directory) { fraction in
+            let saved = try await drive.download(stage: stage, directory: directory, onTitle: { title in
+                Diagnostics.shared.record(.downloading, task: job)
+                activity = "正在下载"
+                if let index = tasks.firstIndex(where: { $0.id == job.id }) { tasks[index].title = title }
+            }) { current, total, fraction in
                 Task { @MainActor [weak self] in
                     guard let self, let i = tasks.firstIndex(where: { $0.id == job.id }),
                           case .running = tasks[i].state else { return }
+                    if total > 1 { activity = "正在下载 \(current)/\(total)" }
                     tasks[i].state = .running(fraction)
                 }
             }
-            return ([saved], nil)
+            return (saved, nil)
         }
         Diagnostics.shared.record(.downloading, task: job)
         let ffmpeg = try await engines.ensure(.ffmpeg).deletingLastPathComponent()

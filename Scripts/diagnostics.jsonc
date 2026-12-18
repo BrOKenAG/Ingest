@@ -5,6 +5,5 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "logs.bka0313.ccwu.cc", "custom_domain": true }],
-  "send_email": [{ "name": "EMAIL", "destination_address": "rickyo.13ag+Ingest@gmail.com" }],
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1372891", "simple": { "limit": 5, "period": 60 } }]
 }

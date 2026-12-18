@@ -7,12 +7,51 @@ private final class Fixture: URLProtocol {
     override func startLoading() {
         let url = request.url!
         let value: String
+        var status = 200
+        let scenario = request.value(forHTTPHeaderField: "TestScenario")
+        let refreshed = request.value(forHTTPHeaderField: "Cookie")?.contains("refresh=1") == true
+        var fields = [String: String]()
         switch url.path {
-        case "/1/clouddrive/share/sharepage/token": value = #"{"data":{"stoken":"test"}}"#
+        case "/1/clouddrive/share/sharepage/token":
+            if scenario != nil, refreshed { value = #"{"data":{"stoken":"fresh"}}"#; break }
+            value = #"{"data":{"stoken":"test"}}"#
         case "/1/clouddrive/share/sharepage/detail":
+            if scenario == "folder" {
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                let pdir = query.first { $0.name == "pdir_fid" }?.value ?? ""
+                if pdir == "dir-root" {
+                    value = #"{"data":{"list":[{"fid":"f1","share_fid_token":"t1","file_name":"one.txt","size":3,"dir":false},{"fid":"dir-sub","file_name":"sub","dir":true,"file_type":0}]}}"#
+                } else if pdir == "dir-sub" {
+                    value = #"{"data":{"list":[{"fid":"f2","share_fid_token":"t2","file_name":"two.txt","size":3,"dir":false}]}}"#
+                } else {
+                    value = #"{"data":{"list":[]}}"#
+                }
+                break
+            }
+            if scenario == "folder-bad-name" {
+                value = #"{"data":{"list":[{"fid":"dir-evil","file_name":"../evil","dir":true}]}}"#
+                break
+            }
+            if scenario == "folder-empty" {
+                value = #"{"data":{"list":[]}}"#
+                break
+            }
+            if scenario != nil, refreshed {
+                precondition(url.query!.contains("stoken=fresh"))
+                value = scenario == "removed" ? #"{"data":{"list":[{"fid":"other"}]}}"#
+                    : #"{"data":{"list":[{"fid":"other"},{"fid":"f","share_fid_token":"new","file_name":"a.zip","size":3}]}}"#
+                break
+            }
             precondition(url.query!.contains("stoken=test"))
             value = #"{"data":{"list":[{"fid":"f","share_fid_token":"t","file_name":"a.zip","size":3}]}}"#
-        case "/1/clouddrive/file/download": value = #"{"data":[{"download_url":"http://dl-pc-sz.pds.quark.cn:80/file?sig=a%2Bb"}]}"#
+        case "/1/clouddrive/file/download":
+            if scenario != nil && !scenario!.hasPrefix("folder") && (!refreshed || scenario == "persistent") {
+                status = 400
+                fields["Set-Cookie"] = "refresh=1; Domain=.quark.cn; Path=/; Secure"
+                value = #"{"code":23018}"#
+                break
+            }
+            value = #"{"data":[{"download_url":"http://dl-pc-sz.pds.quark.cn:80/file?sig=a%2Bb"}]}"#
         case "/share/verify": value = #"{"errno":0,"randsk":"encoded"}"#
         case "/share/list":
             precondition(request.value(forHTTPHeaderField: "Cookie")?.contains("BDCLND=encoded") == true)
@@ -36,8 +75,8 @@ private final class Fixture: URLProtocol {
         default: fatalError(url.path)
         }
         let data = Data(value.utf8)
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-                                       headerFields: ["Content-Length": String(data.count)])!
+        fields["Content-Length"] = String(data.count)
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: fields)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
         client?.urlProtocolDidFinishLoading(self)
@@ -83,6 +122,56 @@ struct DriveShareCheck {
             }
             precondition(!DriveShare.allowed(URL(string: "https://test.drive.quark.cn.example.org/f")!, platform))
         }
-        print("网盘分享解析、提取码、下载、重名及错误处理测试通过")
+        for scenario in ["recovered", "removed", "persistent"] {
+            let isolated = URLSessionConfiguration.ephemeral
+            isolated.protocolClasses = [Fixture.self]
+            isolated.httpAdditionalHeaders = ["TestScenario": scenario]
+            let job = DownloadTask(source: links[0], platform: .quark)
+            let drive = try DriveShare(job, cookie: "", configuration: isolated)
+            Diagnostics.shared.clear()
+            do {
+                let selected = try await drive.resolve()
+                precondition(scenario == "recovered" && selected.name == "a.zip")
+            } catch {
+                let expected = scenario == "removed" ? "文件列表已变化" : "23018"
+                precondition(scenario != "recovered" && error.localizedDescription.contains(expected))
+            }
+            precondition(Diagnostics.shared.lines.filter { $0.contains("retry 23018") }.count == 1)
+        }
+        // 夸克整文件夹递归下载、目录层级保留与重名文件夹编号
+        let folderConfig = URLSessionConfiguration.ephemeral
+        folderConfig.protocolClasses = [Fixture.self]
+        folderConfig.httpAdditionalHeaders = ["TestScenario": "folder"]
+        let folderJob = DownloadTask(source: links[0], platform: .quark)
+        let folderDrive = try DriveShare(folderJob, cookie: "BDUSS=test", configuration: folderConfig)
+        let folderStage = root.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folderStage, withIntermediateDirectories: false)
+        var folderTitle = ""
+        let firstBatch = try await folderDrive.downloadQuarkFolder(
+            fid: "dir-root", name: "album", stage: folderStage, directory: root,
+            onTitle: { folderTitle = $0 }
+        ) { _, _, _ in }
+        precondition(folderTitle == "album" && firstBatch.count == 2)
+        precondition(fm.fileExists(atPath: root.appendingPathComponent("album/one.txt").path))
+        precondition(fm.fileExists(atPath: root.appendingPathComponent("album/sub/two.txt").path))
+        let secondBatch = try await folderDrive.downloadQuarkFolder(
+            fid: "dir-root", name: "album", stage: folderStage, directory: root,
+            onTitle: { folderTitle = $0 }
+        ) { _, _, _ in }
+        precondition(folderTitle == "album-1" && secondBatch.count == 2)
+        precondition(fm.fileExists(atPath: root.appendingPathComponent("album-1/sub/two.txt").path))
+
+        for badScenario in ["folder-bad-name", "folder-empty"] {
+            let badConfig = URLSessionConfiguration.ephemeral
+            badConfig.protocolClasses = [Fixture.self]
+            badConfig.httpAdditionalHeaders = ["TestScenario": badScenario]
+            let badDrive = try DriveShare(folderJob, cookie: "BDUSS=test", configuration: badConfig)
+            do {
+                _ = try await badDrive.downloadQuarkFolder(fid: "dir-root", name: "bad", stage: folderStage, directory: root) { _, _, _ in }
+                fatalError("expected failure for \(badScenario)")
+            } catch is EngineError {}
+        }
+
+        print("网盘分享解析、提取码、下载、重名、文件夹递归及错误处理测试通过")
     }
 }

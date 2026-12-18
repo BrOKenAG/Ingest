@@ -15,17 +15,35 @@ export default {
         !lines.every(line => event.test(line))) return reply(400);
     const key = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!(await env.LIMIT.limit({key})).success || !(await env.LIMIT.limit({key: "total"})).success) return reply(429);
+    const token = env.TELEGRAM_BOT_TOKEN;
+    const chatId = env.TELEGRAM_CHAT_ID;
+    if (!token || !chatId || !/^\d{5,20}:[A-Za-z0-9_-]{10,128}$/.test(token)) return reply(502, "E_CONFIG");
+    const base = `https://api.telegram.org/bot${token}`;
+    const message = "[Ingest] 诊断日志\n" + text;
     try {
-      await env.EMAIL.send({
-        from: "ingest@notify.bka0313.ccwu.cc",
-        to: "rickyo.13ag+Ingest@gmail.com",
-        subject: "[Ingest] 诊断日志 " + version,
-        text,
-      });
+      let response;
+      if (message.length <= 4096) {
+        response = await fetch(`${base}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text: message, disable_web_page_preview: true }),
+          signal: AbortSignal.timeout(10000),
+        });
+      } else {
+        const form = new FormData();
+        form.set("chat_id", String(chatId));
+        form.set("caption", "[Ingest] 诊断日志 " + version);
+        form.set("document", new File([text], "ingest-diagnostics.txt", { type: "text/plain; charset=utf-8" }));
+        response = await fetch(`${base}/sendDocument`, {
+          method: "POST",
+          body: form,
+          signal: AbortSignal.timeout(10000),
+        });
+      }
+      if (!response.ok) return reply(502, "E_DELIVERY");
       return reply(202, "accepted");
-    } catch (error) {
-      const reason = /^E_[A-Z_]{1,48}$/.test(error?.code) ? error.code : "E_DELIVERY";
-      return reply(502, reason);
+    } catch {
+      return reply(502, "E_DELIVERY");
     }
   },
 };

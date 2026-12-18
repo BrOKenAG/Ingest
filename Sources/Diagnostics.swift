@@ -53,7 +53,7 @@ final class Diagnostics: ObservableObject {
             let (data, response) = try await session.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode
             if code == 202 && data == Data("accepted".utf8) {
-                status = "邮件服务已接收"
+                status = "已提交，未确认送达"
             } else if code == 429 {
                 status = "发送过于频繁，请稍后重试"
             } else {

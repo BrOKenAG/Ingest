@@ -97,6 +97,8 @@ final class DriveShare {
         return domains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
+    private enum QuarkError: Error { case linkRejected }
+
     private func api(_ endpoint: String, query: [String: String] = [:], body: JSON? = nil,
                      form: [String: String]? = nil) async throws -> JSON {
         guard var parts = URLComponents(string: endpoint) else { throw invalid }
@@ -135,6 +137,9 @@ final class DriveShare {
             cookie = pairs.joined(separator: "; ")
         }
         let code = result.string(platform == .baidu ? "errno" : "code")
+        if platform == .quark, url.path == "/1/clouddrive/file/download", code == "23018" {
+            throw QuarkError.linkRejected
+        }
         if platform == .quark && code == "31001" {
             Diagnostics.shared.record(.loginRequired, platform: platform, code: 31001)
             throw EngineError("夸克网盘需要登录，请在设置 → 网站中登录后重试（31001）")
@@ -149,24 +154,74 @@ final class DriveShare {
         return result
     }
 
-    private func choose(_ files: [JSON], name: String, folder: (JSON) -> Bool, more: Bool) throws -> JSON? {
+    private enum Selection {
+        case open(JSON)
+        case downloadItem(JSON)
+        case downloadCurrent
+        case nextPage
+    }
+
+    @MainActor
+    private final class PickerTarget: NSObject {
+        let onChange: (Int) -> Void
+        init(_ onChange: @escaping (Int) -> Void) { self.onChange = onChange }
+        @objc func changed(_ sender: NSPopUpButton) { onChange(sender.indexOfSelectedItem) }
+    }
+
+    private func validateName(_ name: String) throws -> String {
+        guard !name.isEmpty, !name.hasPrefix("."),
+              name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)) == nil
+        else { throw EngineError("网盘返回的文件或文件夹名称无效") }
+        return name
+    }
+
+    private func choose(_ files: [JSON], name: String, folder: (JSON) -> Bool, more: Bool,
+                        allowFolderDownload: Bool = false) throws -> Selection {
         try Task.checkCancellation()
         guard !files.isEmpty else { throw EngineError("分享中没有可下载的文件") }
-        if files.count == 1 && !more && !folder(files[0]) { return files[0] }
+        if files.count == 1 && !more && !folder(files[0]) { return .downloadItem(files[0]) }
         let alert = NSAlert()
         alert.messageText = platform.label
-        alert.informativeText = "选择文件下载，或打开文件夹"
+        alert.informativeText = allowFolderDownload ? "选择文件或文件夹" : "选择文件下载，或打开文件夹"
         let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 26))
         for (index, file) in files.enumerated() {
             menu.addItem(withTitle: "\(index + 1). " + (folder(file) ? "📁 " : "") + (try file.require(name)))
         }
         alert.accessoryView = menu
+        if allowFolderDownload {
+            let primary = alert.addButton(withTitle: "下载文件夹")
+            let secondary = alert.addButton(withTitle: "打开文件夹")
+            alert.addButton(withTitle: "取消")
+            if more { alert.addButton(withTitle: "下一页") }
+            let flags = files.map(folder)
+            let sync: (Int) -> Void = { index in
+                let isDir = index >= 0 && index < flags.count && flags[index]
+                primary.title = isDir ? "下载文件夹" : "下载文件"
+                secondary.title = isDir ? "打开文件夹" : "下载全部"
+            }
+            sync(0)
+            let target = PickerTarget(sync)
+            menu.target = target
+            menu.action = #selector(PickerTarget.changed(_:))
+            let response = withExtendedLifetime(target) { alert.runModal() }
+            let selected = files[menu.indexOfSelectedItem]
+            let isDir = folder(selected)
+            switch response {
+            case .alertFirstButtonReturn: return .downloadItem(selected)
+            case .alertSecondButtonReturn: return isDir ? .open(selected) : .downloadCurrent
+            case NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertThirdButtonReturn.rawValue + 1):
+                return .nextPage
+            default: throw CancellationError()
+            }
+        }
         alert.addButton(withTitle: "继续")
         alert.addButton(withTitle: "取消")
         if more { alert.addButton(withTitle: "下一页") }
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return files[menu.indexOfSelectedItem]
-        case .alertThirdButtonReturn: return nil
+        case .alertFirstButtonReturn:
+            let selected = files[menu.indexOfSelectedItem]
+            return folder(selected) ? .open(selected) : .downloadItem(selected)
+        case .alertThirdButtonReturn: return .nextPage
         default: throw CancellationError()
         }
     }
@@ -178,6 +233,20 @@ final class DriveShare {
         case .alipan: return try await ali()
         default: throw invalid
         }
+    }
+
+    func download(stage: URL, directory: URL, onTitle: (String) -> Void = { _ in },
+                  progress: @escaping @Sendable (Int, Int, Double) -> Void) async throws -> [URL] {
+        if platform == .quark {
+            return try await downloadQuark(stage: stage, directory: directory, onTitle: onTitle, progress: progress)
+        }
+        let file = try await resolve()
+        try Task.checkCancellation()
+        onTitle(file.name)
+        let saved = try await save(file, stage: stage, directory: directory) { fraction in
+            progress(1, 1, fraction)
+        }
+        return [saved]
     }
 
     private func file(_ item: JSON, name: String, link: String) throws -> File {
@@ -198,40 +267,238 @@ final class DriveShare {
         return File(name: try item.require(name), size: size, url: url)
     }
 
-    private func quark() async throws -> File {
-        let root = "https://drive-pc.quark.cn/1/clouddrive/"
-        let client = ["pr": "ucpro", "fr": "pc", "sys": "win32", "ve": "6.9.7.761"]
+    private static let quarkRoot = "https://drive-pc.quark.cn/1/clouddrive/"
+    private static let quarkClient = ["pr": "ucpro", "fr": "pc", "sys": "win32", "ve": "6.9.7.761"]
+    private static let maxFolderDepth = 20
+    private static let maxFolderFiles = 500
+
+    private struct QuarkEntry {
+        let fid: String
+        let shareFidToken: String
+        let parentFid: String
+        let page: Int
+        let row: JSON
+        let relativeDirectory: [String]
+    }
+
+    private func configureQuarkHeaders() {
         headers["Origin"] = "https://pan.quark.cn"
         headers["User-Agent"] = "Mozilla/5.0 QuarkPC/6.9.7.761"
-        let auth = try await api(root + "share/sharepage/token", query: client, body: ["pwd_id": id, "passcode": code])
+    }
+
+    private func quarkShareToken() async throws -> String {
+        let auth = try await api(Self.quarkRoot + "share/sharepage/token", query: Self.quarkClient,
+                                 body: ["pwd_id": id, "passcode": code])
         guard let data = auth["data"] as? JSON else { throw EngineError("夸克未返回分享凭证") }
-        let token = try data.require("stoken")
-        var folder = "0", page = 1
+        return try data.require("stoken")
+    }
+
+    private func quarkListPage(folder: String, page: Int, token: String) async throws -> (rows: [JSON], hasMore: Bool) {
+        var params = Self.quarkClient
+        params["pwd_id"] = id
+        params["stoken"] = token
+        params["pdir_fid"] = folder
+        params["_page"] = String(page)
+        params["_size"] = "50"
+        let result = try await api(Self.quarkRoot + "share/sharepage/detail", query: params)
+        guard let rows = (result["data"] as? JSON)?["list"] as? [JSON] else { throw EngineError("夸克未返回文件列表") }
+        let total = Int((result["metadata"] as? JSON)?.string("_total") ?? "")
+        let hasMore = rows.count == 50 && (total == nil || page * 50 < total!)
+        return (rows, hasMore)
+    }
+
+    private static func isQuarkFolder(_ row: JSON) -> Bool {
+        row["dir"] as? Bool == true || row.string("file_type") == "0"
+    }
+
+    private func quarkDownloadURL(for entry: QuarkEntry, token: inout String) async throws -> File {
+        var current = entry
+        var retried = false
         while true {
-            var params = client
-            params["pwd_id"] = id
-            params["stoken"] = token
-            params["pdir_fid"] = folder
-            params["_page"] = String(page)
-            params["_size"] = "50"
-            let result = try await api(root + "share/sharepage/detail", query: params)
-            guard let rows = (result["data"] as? JSON)?["list"] as? [JSON] else { throw EngineError("夸克未返回文件列表") }
-            let isFolder: (JSON) -> Bool = { $0["dir"] as? Bool == true || $0.string("file_type") == "0" }
-            guard let row = try choose(rows, name: "file_name", folder: isFolder, more: rows.count == 50)
-            else { page += 1; continue }
-            let fid = try row.require("fid")
-            if isFolder(row) { folder = fid; page = 1; continue }
-            let payload: JSON = ["pwd_id": id, "stoken": token, "fids": [fid],
-                                 "fids_token": [try row.require("share_fid_token")]]
-            let download = try await api(root + "file/download", query: client, body: payload)
+            let payload: JSON = ["pwd_id": id, "stoken": token, "fids": [current.fid],
+                                 "fids_token": [current.shareFidToken]]
+            let download: JSON
+            do {
+                download = try await api(Self.quarkRoot + "file/download", query: Self.quarkClient, body: payload)
+            } catch QuarkError.linkRejected {
+                guard !retried else {
+                    Diagnostics.shared.record(.failed, platform: platform, code: 23018)
+                    throw EngineError("夸克未提供下载地址（23018），请在官网检查该文件能否直接下载")
+                }
+                Diagnostics.shared.record(.retry, platform: platform, code: 23018)
+                retried = true
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                token = try await quarkShareToken()
+                let refreshed = try await quarkListPage(folder: current.parentFid, page: current.page, token: token)
+                guard let original = refreshed.rows.first(where: { $0.string("fid") == current.fid && !Self.isQuarkFolder($0) }) else {
+                    throw EngineError("文件列表已变化，请重新选择文件")
+                }
+                current = QuarkEntry(fid: current.fid, shareFidToken: try original.require("share_fid_token"),
+                                     parentFid: current.parentFid, page: current.page, row: original,
+                                     relativeDirectory: current.relativeDirectory)
+                continue
+            }
             guard let first = (download["data"] as? [JSON])?.first else {
                 throw EngineError("夸克未返回下载信息")
             }
             let link = first.string("download_url")
             guard !link.isEmpty else { throw EngineError("夸克未提供直链，请检查下载权限") }
-            var metadata = row
-            if row.string("size").isEmpty { metadata["size"] = first["size"] }
+            var metadata = current.row
+            if current.row.string("size").isEmpty { metadata["size"] = first["size"] }
             return try file(metadata, name: "file_name", link: link)
+        }
+    }
+
+    private func collectQuarkFolder(fid: String, relative: [String], depth: Int, token: String,
+                                    visited: inout Set<String>, entries: inout [QuarkEntry]) async throws {
+        try Task.checkCancellation()
+        guard depth <= Self.maxFolderDepth else {
+            throw EngineError("文件夹层级过深（超过 \(Self.maxFolderDepth) 层），请进入子文件夹下载")
+        }
+        guard visited.insert(fid).inserted else { return }
+        var page = 1
+        while true {
+            try Task.checkCancellation()
+            let listing = try await quarkListPage(folder: fid, page: page, token: token)
+            for row in listing.rows {
+                let itemFid = try row.require("fid")
+                let itemName = try validateName(try row.require("file_name"))
+                if Self.isQuarkFolder(row) {
+                    try await collectQuarkFolder(fid: itemFid, relative: relative + [itemName], depth: depth + 1,
+                                                 token: token, visited: &visited, entries: &entries)
+                } else {
+                    guard entries.count < Self.maxFolderFiles else {
+                        throw EngineError("文件夹内文件数量超过 \(Self.maxFolderFiles) 个，请进入子文件夹分批下载")
+                    }
+                    entries.append(QuarkEntry(fid: itemFid, shareFidToken: try row.require("share_fid_token"),
+                                              parentFid: fid, page: page, row: row, relativeDirectory: relative))
+                }
+            }
+            guard listing.hasMore else { break }
+            page += 1
+        }
+    }
+
+    private func quark() async throws -> File {
+        configureQuarkHeaders()
+        var token = try await quarkShareToken()
+        var folder = "0", page = 1
+        while true {
+            let listing = try await quarkListPage(folder: folder, page: page, token: token)
+            let selection = try choose(listing.rows, name: "file_name", folder: Self.isQuarkFolder, more: listing.hasMore)
+            switch selection {
+            case .nextPage:
+                page += 1
+            case .open(let row):
+                folder = try row.require("fid")
+                page = 1
+            case .downloadItem(let row):
+                let entry = QuarkEntry(fid: try row.require("fid"), shareFidToken: try row.require("share_fid_token"),
+                                       parentFid: folder, page: page, row: row, relativeDirectory: [])
+                return try await quarkDownloadURL(for: entry, token: &token)
+            case .downloadCurrent:
+                throw EngineError("请先选择单个文件")
+            }
+        }
+    }
+
+    func downloadQuarkFolder(fid: String, name: String, stage: URL, directory: URL,
+                             onTitle: (String) -> Void = { _ in },
+                             progress: @escaping @Sendable (Int, Int, Double) -> Void) async throws -> [URL] {
+        configureQuarkHeaders()
+        var token = try await quarkShareToken()
+        return try await downloadQuarkFolder(fid: fid, name: name, token: &token, stage: stage,
+                                             directory: directory, onTitle: onTitle, progress: progress)
+    }
+
+    private func downloadQuarkFolder(fid: String, name: String, token: inout String, stage: URL, directory: URL,
+                                     onTitle: (String) -> Void,
+                                     progress: @escaping @Sendable (Int, Int, Double) -> Void) async throws -> [URL] {
+        let folderName = try validateName(name)
+        var visited = Set<String>()
+        var entries = [QuarkEntry]()
+        try await collectQuarkFolder(fid: fid, relative: [], depth: 0, token: token, visited: &visited, entries: &entries)
+        guard !entries.isEmpty else { throw EngineError("文件夹中没有可下载的文件") }
+        let fm = FileManager.default
+        var rootTarget = directory.appendingPathComponent(folderName)
+        var suffix = 1
+        while fm.fileExists(atPath: rootTarget.path) {
+            rootTarget = directory.appendingPathComponent("\(folderName)-\(suffix)")
+            suffix += 1
+        }
+        try fm.createDirectory(at: rootTarget, withIntermediateDirectories: true)
+        onTitle(rootTarget.lastPathComponent)
+        let total = entries.count
+        let totalBytes = entries.reduce(Int64(0)) { sum, entry in
+            sum + max(0, Int64(entry.row.string("size")) ?? 0)
+        }
+        var completedBytes: Double = 0
+        var saved = [URL]()
+        for (index, entry) in entries.enumerated() {
+            try Task.checkCancellation()
+            let file = try await quarkDownloadURL(for: entry, token: &token)
+            let destination = entry.relativeDirectory.reduce(rootTarget) { $0.appendingPathComponent($1) }
+            if !fm.fileExists(atPath: destination.path) {
+                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+            }
+            let baseBytes = completedBytes
+            let fileSize = Double(max(0, file.size))
+            let url = try await save(file, stage: stage, directory: destination) { fraction in
+                let overall: Double
+                if totalBytes > 0 {
+                    overall = min(0.99, (baseBytes + fileSize * fraction) / Double(totalBytes))
+                } else {
+                    overall = min(0.99, (Double(index) + fraction) / Double(total))
+                }
+                progress(index + 1, total, overall)
+            }
+            completedBytes += fileSize
+            saved.append(url)
+            let doneOverall = totalBytes > 0
+                ? min(0.99, completedBytes / Double(totalBytes))
+                : min(0.99, Double(index + 1) / Double(total))
+            progress(index + 1, total, doneOverall)
+        }
+        return saved
+    }
+
+    private func downloadQuark(stage: URL, directory: URL, onTitle: (String) -> Void,
+                               progress: @escaping @Sendable (Int, Int, Double) -> Void) async throws -> [URL] {
+        configureQuarkHeaders()
+        var token = try await quarkShareToken()
+        var folder = "0", folderName = "", page = 1
+        while true {
+            let listing = try await quarkListPage(folder: folder, page: page, token: token)
+            let selection = try choose(listing.rows, name: "file_name", folder: Self.isQuarkFolder,
+                                       more: listing.hasMore, allowFolderDownload: true)
+            switch selection {
+            case .nextPage:
+                page += 1
+            case .open(let row):
+                folder = try row.require("fid")
+                folderName = try row.require("file_name")
+                page = 1
+            case .downloadCurrent:
+                let targetName = folderName.isEmpty ? "夸克分享-\(id.prefix(8))" : folderName
+                return try await downloadQuarkFolder(fid: folder, name: targetName, token: &token, stage: stage,
+                                                     directory: directory, onTitle: onTitle, progress: progress)
+            case .downloadItem(let row):
+                let fid = try row.require("fid")
+                if Self.isQuarkFolder(row) {
+                    return try await downloadQuarkFolder(fid: fid, name: try row.require("file_name"), token: &token,
+                                                         stage: stage, directory: directory, onTitle: onTitle,
+                                                         progress: progress)
+                }
+                let entry = QuarkEntry(fid: fid, shareFidToken: try row.require("share_fid_token"),
+                                       parentFid: folder, page: page, row: row, relativeDirectory: [])
+                let file = try await quarkDownloadURL(for: entry, token: &token)
+                try Task.checkCancellation()
+                onTitle(file.name)
+                let saved = try await save(file, stage: stage, directory: directory) { fraction in
+                    progress(1, 1, fraction)
+                }
+                return [saved]
+            }
         }
     }
 
@@ -258,9 +525,13 @@ final class DriveShare {
             let listing = try await api(root + "share/list", query: query)
             guard let rows = listing["list"] as? [JSON] else { throw invalid }
             let folder: (JSON) -> Bool = { $0.string("isdir") == "1" }
-            guard let row = try choose(rows, name: "server_filename", folder: folder, more: rows.count == 100)
-            else { page += 1; continue }
-            if folder(row) { path = try row.require("path"); page = 1; continue }
+            let row: JSON
+            switch try choose(rows, name: "server_filename", folder: folder, more: rows.count == 100) {
+            case .nextPage: page += 1; continue
+            case .open(let selected): path = try selected.require("path"); page = 1; continue
+            case .downloadItem(let selected): row = selected
+            case .downloadCurrent: throw EngineError("请先选择单个文件")
+            }
             var config = client
             config["surl"] = id
             config["fields"] = "sign,timestamp"
@@ -294,10 +565,14 @@ final class DriveShare {
             guard let rows = response["items"] as? [JSON] else { throw invalid }
             let next = response.string("next_marker")
             let isFolder: (JSON) -> Bool = { $0.string("type") == "folder" }
-            guard let row = try choose(rows, name: "name", folder: isFolder, more: !next.isEmpty)
-            else { marker = next; continue }
+            let row: JSON
+            switch try choose(rows, name: "name", folder: isFolder, more: !next.isEmpty) {
+            case .nextPage: marker = next; continue
+            case .open(let selected): folder = try selected.require("file_id"); marker = ""; continue
+            case .downloadItem(let selected): row = selected
+            case .downloadCurrent: throw EngineError("请先选择单个文件")
+            }
             let fid = try row.require("file_id")
-            if isFolder(row) { folder = fid; marker = ""; continue }
             let payload: JSON = ["share_id": id, "file_id": fid, "expire_sec": 600]
             let download = try await api(root + "v2/file/get_share_link_download_url", body: payload)
             return try file(row, name: "name", link: download.require("download_url"))
@@ -325,7 +600,8 @@ final class DriveShare {
         defer { session.invalidateAndCancel() }
         let (temporary, response) = try await session.download(for: request, delegate: DriveTransfer(platform, progress: progress))
         let fm = FileManager.default
-        let staged = stage.appendingPathComponent("payload")
+        let staged = stage.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: staged) }
         try fm.moveItem(at: temporary, to: staged)
         try Task.checkCancellation()
         Diagnostics.shared.record(.transfer, platform: platform, code: (response as? HTTPURLResponse)?.statusCode)
