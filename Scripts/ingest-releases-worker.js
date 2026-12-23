@@ -1,7 +1,7 @@
-// Cloudflare Worker: read-only, strictly allowlisted edge-cached mirror for BrOKenAG/Ingest-releases.
+// Cloudflare Worker: read-only, strictly allowlisted edge-cached mirror for BrOKenAG/Ingest.
 // Deployed as `ingest-releases-proxy` on custom domain `ingest.bka0313.ccwu.cc`.
 
-const REPO = "BrOKenAG/Ingest-releases";
+const REPO = "BrOKenAG/Ingest";
 const PUBLISHER_ID = 43163310;
 const TAG_RE = /^v(\d+\.\d+\.\d+)$/;
 const FILE_RE = /^(Ingest-\d+\.\d+\.\d+\.dmg|SHA256SUMS\.txt)$/;

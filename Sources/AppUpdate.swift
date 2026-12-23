@@ -2,11 +2,10 @@ import AppKit
 import CryptoKit
 import Foundation
 
-// The project publishes stable vX.Y.Z tags to a public release-only GitHub repository.
-// Source code stays in the private repository; no token is embedded in the app.
+// The project publishes stable vX.Y.Z tags to the public GitHub repository.
 // Requests prefer the owner's Cloudflare Worker edge cache and fall back to GitHub directly.
 struct AppUpdate {
-    static let repository = "BrOKenAG/Ingest-releases"
+    static let repository = "BrOKenAG/Ingest"
     static let releasesURL = URL(string: "https://github.com/\(repository)/releases/latest")!
     private static let mirrorBase = "https://ingest.bka0313.ccwu.cc"
     private static let apiBase = "https://api.github.com/repos/\(repository)/releases"
